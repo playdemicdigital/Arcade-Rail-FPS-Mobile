@@ -1,7 +1,7 @@
 {
   "name": "Rivet Gulch",
   "short_name": "Rivet Gulch",
-  "description": "An arcade rail shooter. Walk the line, aim with your left thumb, fire with your right, and clear six stages of outlaw robots.",
+  "description": "An arcade rail shooter. Walk the line, aim with your left thumb, fire with your right, and clear two campaigns of six stages each: outlaw robots in the west, mercenaries in the harbor.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

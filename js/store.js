@@ -4,7 +4,8 @@ import { SAVE_KEY, LEVELS } from './config.js';
 
 const fresh = () => ({
   v: 1,
-  unlocked: 1,                                   // how many stages are open
+  unl: { west: 1, modern: 1 },                   // how many stages are open in each campaign
+  lastSet: 'west',                               // the campaign played last
   best: LEVELS.map(() => ({ score: 0, stars: 0 })),
   settings: { sens: 1, assist: 1, sound: true, music: true, lefty: false, aimMode: 'pos' },   // aimMode: 'pos' stick position = aim position, 'glide' hold the stick to keep the aim moving
 });
@@ -17,7 +18,10 @@ export function loadSave() {
     if (!raw) return;
     const d = JSON.parse(raw);
     if (!d || typeof d !== 'object') return;
-    if (Number.isFinite(d.unlocked)) save.unlocked = Math.max(1, Math.min(LEVELS.length, d.unlocked | 0));
+    if (Number.isFinite(d.unlocked)) save.unl.west = Math.max(1, Math.min(6, d.unlocked | 0));        // saves from before the second campaign
+    if (d.unl) for (const k of Object.keys(save.unl)) if (Number.isFinite(d.unl[k])) save.unl[k] = Math.max(1, Math.min(LEVELS.length, d.unl[k] | 0));
+    if (typeof d.lastSet === 'string') save.lastSet = d.lastSet;
+    if (d.turns && typeof d.turns === 'object') save.turns = d.turns;
     if (Array.isArray(d.best)) d.best.forEach((b, i) => { if (save.best[i] && b) { save.best[i].score = +b.score || 0; save.best[i].stars = Math.min(3, +b.stars || 0); } });
     if (d.settings) Object.assign(save.settings, d.settings);
   } catch (e) { /* start fresh */ }

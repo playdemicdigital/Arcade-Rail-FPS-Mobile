@@ -10,11 +10,15 @@ export const CFG = {
   tail: 7,           // walk-out after the last fight
 };
 
-// Guns. The six-shooter never runs dry; the others are pickups with a fixed load.
+// Guns. A set's sidearm never runs dry; the others are pickups with a fixed load.
+// sfx: which sound it makes. weight: how much one shot counts towards accuracy (sprayed guns count less).
 export const WEAPONS = {
-  revolver: { label: 'Six-Shooter', slot: 'revolver', mag: 6, delay: 0.23, reload: 0.85, pellets: 1, spread: 0, dmg: 1, kick: 1.0, assist: 1.0 },
-  scatter:  { label: 'Scattergun',  slot: 'scattergun', ammo: 10, delay: 0.5, pellets: 8, spread: 0.055, dmg: 1, kick: 2.2, assist: 1.6 },
-  rattler:  { label: 'Rattler',     slot: 'rattler', ammo: 70, delay: 0.075, pellets: 1, spread: 0.012, dmg: 1, kick: 0.45, assist: 1.2 },
+  revolver: { label: 'Six-Shooter', slot: 'revolver', mag: 6, delay: 0.23, reload: 0.85, pellets: 1, spread: 0, dmg: 1, kick: 1.0, assist: 1.0, sfx: 'shot' },
+  scatter:  { label: 'Scattergun',  slot: 'scattergun', ammo: 10, delay: 0.5, pellets: 8, spread: 0.055, dmg: 1, kick: 2.2, assist: 1.6, sfx: 'scatter', flash: 0.55 },
+  rattler:  { label: 'Rattler',     slot: 'rattler', ammo: 70, delay: 0.075, pellets: 1, spread: 0.012, dmg: 1, kick: 0.45, assist: 1.2, sfx: 'rattler', weight: 0.34, spin: true },
+  pistol:   { label: 'Pistol',      slot: 'pistol', mag: 15, delay: 0.15, reload: 1.0, pellets: 1, spread: 0.003, dmg: 1, kick: 0.8, assist: 1.0, sfx: 'pistol' },
+  shotgun:  { label: 'Shotgun',     slot: 'shotgun', ammo: 10, delay: 0.6, pellets: 8, spread: 0.05, dmg: 1, kick: 2.3, assist: 1.6, sfx: 'scatter', flash: 0.55 },
+  smg:      { label: 'SMG',         slot: 'smg', ammo: 90, delay: 0.068, pellets: 1, spread: 0.014, dmg: 1, kick: 0.4, assist: 1.2, sfx: 'smg', weight: 0.34 },
 };
 
 // spheres: [x, y, z, radius, isWeakPoint]. y is measured from the feet (from the centre for the buzzard).
@@ -37,6 +41,39 @@ export const ENEMIES = {
             spheres: [[0, 2.6, 0, 1.3], [0, 2.6, 1.0, 0.6, 1], [0, 3.95, 0, 0.5], [0, 0.9, 0, 0.9]], top: 5.2 },
 };
 
+// Campaigns. Each has its own guns, props and cast: the same seven enemy behaviours, dressed differently.
+// A cast entry overrides fields of the behaviour in ENEMIES. human: falls over when beaten, where robots burst into scrap.
+// Boss extras: hover (flying height), stand (distance), sway (side-to-side travel), yawBias (turned side-on), drive (a vehicle: nose leads),
+// throwY / muzzleY (where its attacks come from), proj (what it lobs), smokeY (smokestack height, null for none).
+export const SETS = {
+  west: {
+    label: 'Rivet Gulch', sub: 'Wild west', head: 'Wanted', hp: 'Oil can', music: 'west',
+    weapons: { base: 'revolver', sg: 'scatter', gt: 'rattler' }, props: { tnt: 'tnt', crate: 'crate' },
+    cast: {
+      grunt: { slot: 'gunslinger', name: 'Gunslinger' }, sniper: { slot: 'sharpshooter', name: 'Sharpshooter' }, drone: { slot: 'buzzard', name: 'Buzzard' },
+      roller: { slot: 'roller', name: 'Fuse Roller' }, heavy: { slot: 'bruiser', name: 'Bruiser' },
+      boss1: { slot: 'boilerbill', name: 'Boiler Bill' }, boss2: { slot: 'ironbaron', name: 'The Iron Baron' },
+    },
+  },
+  modern: {
+    label: 'Harbor City', sub: 'Modern', head: 'Target', hp: 'Medkit', music: 'modern',
+    weapons: { base: 'pistol', sg: 'shotgun', gt: 'smg' }, props: { tnt: 'fuelbarrel', crate: 'medcrate' },
+    cast: {
+      grunt:  { slot: 'gunman', name: 'Gunman', human: true, spheres: [[0, 1.05, 0, 0.46], [0, 1.62, 0, 0.27, 1], [0, 0.42, 0, 0.36]], top: 1.9 },
+      sniper: { slot: 'marksman', name: 'Marksman', human: true, spheres: [[0, 1.05, 0, 0.46], [0, 1.62, 0, 0.27, 1], [0, 0.42, 0, 0.36]], top: 1.9 },
+      drone:  { slot: 'quadcopter', name: 'Attack drone', spheres: [[0, 0, 0, 0.55]], top: 0.5 },
+      roller: { slot: 'bombrover', name: 'Bomb rover', spheres: [[0, 0.38, 0, 0.52], [0, 0.78, 0, 0.3, 1]], top: 0.95, sparkY: 0.9 },
+      heavy:  { slot: 'juggernaut', name: 'Juggernaut', human: true, lift: 0.3, spheres: [[0, 1.25, 0, 0.7], [0, 1.98, 0, 0.3, 1], [0, 0.45, 0, 0.46]], top: 2.35 },
+      boss1:  { slot: 'guntruck', name: 'The War Wagon', scale: 1, drive: true, yawBias: Math.PI / 2, stand: 13.5, sway: 4.4, throwY: 2.5, muzzleY: 2.4, smokeY: null, proj: 'grenade',
+                spheres: [[-1.7, 1.15, 0, 1.1], [1.5, 1.15, 0, 1.1], [-0.1, 1.15, 0, 1.1], [-0.3, 2.45, 0, 0.62, 1]], top: 2.9,
+                lights: [[-2.42, 1.05, 0.8], [-2.42, 1.05, -0.8]], lift: 0.42 },
+      boss2:  { slot: 'gunship', name: 'Black Kite', scale: 1, hover: 5.6, stand: 20, sway: 5.5, yawBias: 0.6, throwY: -0.7, muzzleY: -0.8, smokeY: null, proj: 'rocket', lookY: 3.2,
+                gang: ['grunt', 'drone', 'grunt', 'sniper'], spheres: [[0, 0, 0, 1.45], [0, -0.15, 2.5, 0.95, 1], [0, 0.3, -3.0, 0.9]], top: 1.7, lift: 0.3 },
+    },
+  },
+};
+export const SET_ORDER = ['west', 'modern'];
+
 // Look of each stage. kind picks the scenery generator.
 export const THEMES = {
   townSunset: { kind: 'town', sky: ['#2b2a5c', '#d8576b', '#ffb347'], fog: ['#f0985e', 30, 150],
@@ -55,6 +92,23 @@ export const THEMES = {
   depotDawn:  { kind: 'canyon', sky: ['#2a1238', '#c43d4b', '#ffbf69'], fog: ['#c9594e', 25, 140],
                 hemi: ['#ff9f80', '#40222a', 1.4], sun: ['#ffc08a', 2.0, [-0.6, 0.35, 0.6]], orb: ['#ffe9b8', [-0.55, 0.12, -0.82], 80],
                 ground: '#a56a5a', rock: ['#8f4a45', '#a55a4a', '#70353a'], mesa: '#5a1f3a', depot: 1 },
+  // Harbor City
+  portDusk:   { kind: 'port', sky: ['#1e2a4d', '#c9655f', '#ffb074'], fog: ['#b9756a', 30, 160],
+                hemi: ['#ffc4a6', '#3a3f4c', 1.55], sun: ['#ffc79a', 2.1, [-0.7, 0.38, 0.5]], orb: ['#ffe8c4', [-0.7, 0.13, -0.7], 70],
+                ground: '#8c8c90', lit: 1, mesa: '#2a2f48', towers: 1 },
+  cityNight:  { kind: 'city', sky: ['#05060f', '#131a3c', '#3b3160'], fog: ['#161c38', 22, 125],
+                hemi: ['#93a4dc', '#2c2c3a', 1.15], sun: ['#a6b6ff', 1.0, [0.5, 0.6, 0.4]], orb: ['#eef2ff', [0.42, 0.5, -0.76], 26],
+                ground: '#5c5d66', lit: 1, stars: 1, mesa: '#0c0f22', towers: 1 },
+  garage:     { kind: 'indoor', sky: ['#0a0b0e', '#0a0b0e', '#0a0b0e'], fog: ['#0c0e12', 8, 62],
+                hemi: ['#aab4c2', '#2a2d33', 1.05], lamp: ['#fff0d2', 16, 34], ground: '#74777c', wall: ['#7e838b', '#70757d', '#8a8f96'], style: 'garage', stripe: '#e0b02a' },
+  metro:      { kind: 'indoor', sky: ['#07080c', '#07080c', '#07080c'], fog: ['#080a0f', 6, 56],
+                hemi: ['#8ea2c2', '#1c1e24', 0.95], lamp: ['#eaf2ff', 16, 34], ground: '#5a5d64', wall: ['#c9c4b4', '#bdb8a8', '#d3cebe'], style: 'metro', stripe: '#2f7fb8' },
+  portNight:  { kind: 'port', sky: ['#04060f', '#0f1a34', '#2c3c5e'], fog: ['#101b32', 25, 135],
+                hemi: ['#8ea4d6', '#20252f', 1.05], sun: ['#aebcff', 1.3, [0.5, 0.6, 0.4]], orb: ['#eef2ff', [0.45, 0.42, -0.78], 30],
+                ground: '#6c6e75', lit: 1, stars: 1, mesa: '#0b1020', towers: 1 },
+  portDawn:   { kind: 'port', sky: ['#1f2233', '#8a5a6a', '#ffc48a'], fog: ['#a8767a', 28, 150],
+                hemi: ['#ffc0a0', '#3a3040', 1.4], sun: ['#ffcf9a', 1.9, [-0.6, 0.33, 0.6]], orb: ['#ffecc0', [-0.55, 0.1, -0.82], 80],
+                ground: '#8a8587', lit: 1, mesa: '#3a2a44', towers: 1 },
 };
 
 // Stages. Each stop is one fight.
@@ -64,7 +118,7 @@ export const THEMES = {
 //   turns bend of the path, in degrees, one per 22 m
 //   chargeMul stretches every robot's wind-up; maxChargers is how many may wind up at once; breather is the pause after any robot fires
 export const LEVELS = [
-  { name: 'Main Street', breather: 0.7, outlaw: 'The Tin Pan Gang', theme: 'townSunset', seed: 11, chargeMul: 1.2, maxChargers: 2,
+  { set: 'west', face: 'gunslinger', name: 'Main Street', breather: 0.7, outlaw: 'The Tin Pan Gang', theme: 'townSunset', seed: 11, chargeMul: 1.2, maxChargers: 2,
     turns: [0, 12, -18, 10, -8, 14, -10],
     stops: [
       { pre: 'c3', w: ['g2', 'g2'] },
@@ -72,7 +126,7 @@ export const LEVELS = [
       { pre: 'c2 d2', w: ['d3', 'g3 d1'], items: ['hp'] },
       { pre: 'c3', w: ['g3', 'g3 d2', 'g2 r1'], items: ['tnt', 'sg'] },
     ] },
-  { name: 'Rooftop Row', breather: 0.45, outlaw: 'The Shingle Sisters', theme: 'townDusk', seed: 23, chargeMul: 1.05, maxChargers: 2,
+  { set: 'west', face: 'sharpshooter', name: 'Rooftop Row', breather: 0.45, outlaw: 'The Shingle Sisters', theme: 'townDusk', seed: 23, chargeMul: 1.05, maxChargers: 2,
     turns: [0, -16, 22, -12, 18, -20, 10, -8],
     stops: [
       { pre: 'c3', w: ['g3', 's1 g2'] },
@@ -81,7 +135,7 @@ export const LEVELS = [
       { pre: 'd2', w: ['s2 g2', 'g4 d2'], items: ['gt'] },
       { pre: 'c4', w: ['r3', 's2 g3', 'g3 d3'], items: ['tnt', 'hp'] },
     ] },
-  { name: 'Copperhead Mine', breather: 0.35, outlaw: 'Boiler Bill', theme: 'mine', seed: 37, chargeMul: 0.95, maxChargers: 2,
+  { set: 'west', face: 'boilerbill', name: 'Copperhead Mine', breather: 0.35, outlaw: 'Boiler Bill', theme: 'mine', seed: 37, chargeMul: 0.95, maxChargers: 2,
     turns: [0, 14, -22, 16, -12, 20, -14, 8],
     stops: [
       { pre: 'c2', w: ['g3', 'h1'], items: ['sg'] },
@@ -90,7 +144,7 @@ export const LEVELS = [
       { pre: 'c2', w: ['g3 s1', 'h1 r2'], items: ['tnt', 'gt'] },
       { pre: '', boss: 'boss1', items: ['hp', 'sg'] },
     ] },
-  { name: 'The Deep Shaft', breather: 0.3, outlaw: 'The Lamplighters', theme: 'mineDeep', seed: 41, chargeMul: 0.9, maxChargers: 3,
+  { set: 'west', face: 'bruiser', name: 'The Deep Shaft', breather: 0.3, outlaw: 'The Lamplighters', theme: 'mineDeep', seed: 41, chargeMul: 0.9, maxChargers: 3,
     turns: [0, -18, 14, 20, -24, 12, -10, 16],
     stops: [
       { pre: 'c3', w: ['g4', 'd3 r2'] },
@@ -99,7 +153,7 @@ export const LEVELS = [
       { pre: 'c2 d2', w: ['r4', 'h2'], items: ['tnt', 'gt'] },
       { pre: 'c4', w: ['g4 s2', 'd4 r2', 'h1 g2 s1'], items: ['hp', 'tnt'] },
     ] },
-  { name: "Dead Man's Pass", breather: 0.25, outlaw: 'The Buzzard Flock', theme: 'canyonNight', seed: 53, chargeMul: 0.85, maxChargers: 3,
+  { set: 'west', face: 'buzzard', name: "Dead Man's Pass", breather: 0.25, outlaw: 'The Buzzard Flock', theme: 'canyonNight', seed: 53, chargeMul: 0.85, maxChargers: 3,
     turns: [0, 20, -14, -18, 24, -10, 16, -20, 12],
     stops: [
       { pre: 'c3 d2', w: ['g4', 's2 d2'] },
@@ -109,7 +163,7 @@ export const LEVELS = [
       { pre: 'd3', w: ['s3 g2', 'h2'], items: ['hp'] },
       { pre: 'c4', w: ['g4 r2', 'd4 s2', 'h1 g3 r2'], items: ['tnt', 'sg', 'hp'] },
     ] },
-  { name: 'The Iron Depot', breather: 0.2, outlaw: 'The Iron Baron', theme: 'depotDawn', seed: 67, chargeMul: 0.8, maxChargers: 3,
+  { set: 'west', face: 'ironbaron', name: 'The Iron Depot', breather: 0.2, outlaw: 'The Iron Baron', theme: 'depotDawn', seed: 67, chargeMul: 0.8, maxChargers: 3,
     turns: [0, -12, 18, -16, 10, 14, -18, 8],
     stops: [
       { pre: 'c3', w: ['g4 s1', 'r3 d3'], items: ['sg'] },
@@ -118,11 +172,70 @@ export const LEVELS = [
       { pre: 'c2 d2', w: ['s3 g3', 'r4 h1'], items: ['tnt', 'hp'] },
       { pre: '', boss: 'boss2', items: ['hp', 'gt', 'sg'] },
     ] },
+
+  // ---- Harbor City: g gunman, d attack drone, s marksman, r bomb rover, h juggernaut; sg shotgun, gt SMG ----
+  { set: 'modern', face: 'gunman', name: 'Pier 9', breather: 0.7, outlaw: 'The Viper Cell', theme: 'portDusk', seed: 71, chargeMul: 1.2, maxChargers: 2,
+    turns: [0, 10, -16, 12, -10, 14, -8],
+    stops: [
+      { pre: 'c3', w: ['g2', 'g3'] },
+      { pre: 'c3', w: ['g3', 'g2 d2'], items: ['tnt'] },
+      { pre: 'c2 d2', w: ['d3', 'g3 d2'], items: ['hp'] },
+      { pre: 'c3', w: ['g3', 'g3 d2', 'g3 r1'], items: ['tnt', 'gt'] },
+    ] },
+  { set: 'modern', face: 'marksman', name: 'Downtown', breather: 0.45, outlaw: 'The Rooftop Crew', theme: 'cityNight', seed: 83, chargeMul: 1.05, maxChargers: 2,
+    turns: [0, -14, 20, -12, 16, -18, 10, -8],
+    stops: [
+      { pre: 'c3', w: ['g3', 's1 g2'] },
+      { pre: 'c2 d2', w: ['r2', 'g3 s1'], items: ['tnt'] },
+      { pre: 'c3', w: ['d4', 'g3 r2', 's2'], items: ['hp'] },
+      { pre: 'd2', w: ['s2 g2', 'g4 d2'], items: ['sg'] },
+      { pre: 'c4', w: ['r3', 's2 g3', 'g3 d3'], items: ['tnt', 'hp'] },
+    ] },
+  { set: 'modern', face: 'guntruck', name: 'Parking Level B2', breather: 0.35, outlaw: 'The War Wagon', theme: 'garage', seed: 97, chargeMul: 0.95, maxChargers: 2,
+    turns: [0, 16, -20, 14, -12, 18, -14, 8],
+    stops: [
+      { pre: 'c2', w: ['g3', 'h1'], items: ['gt'] },
+      { pre: 'd2', w: ['r3', 'g3 d2'], items: ['tnt'] },
+      { pre: 'c3', w: ['h1 g2', 'd4'], items: ['hp'] },
+      { pre: 'c2', w: ['g3 s1', 'h1 r2'], items: ['tnt', 'sg'] },
+      { pre: '', boss: 'boss1', items: ['hp', 'gt'] },
+    ] },
+  { set: 'modern', face: 'juggernaut', name: 'Metro Line 4', breather: 0.3, outlaw: 'The Tunnel Rats', theme: 'metro', seed: 101, chargeMul: 0.9, maxChargers: 3,
+    turns: [0, -16, 12, 18, -22, 12, -10, 14],
+    stops: [
+      { pre: 'c3', w: ['g4', 'd3 r2'] },
+      { pre: 'd3', w: ['h1 s1', 'g3 r2'], items: ['tnt', 'sg'] },
+      { pre: 'c3', w: ['s2 d3', 'h1 g3'], items: ['hp'] },
+      { pre: 'c2 d2', w: ['r4', 'h2'], items: ['tnt', 'gt'] },
+      { pre: 'c4', w: ['g4 s2', 'd4 r2', 'h1 g2 s1'], items: ['hp', 'tnt'] },
+    ] },
+  { set: 'modern', face: 'quadcopter', name: 'Container Yard', breather: 0.25, outlaw: 'The Drone Swarm', theme: 'portNight', seed: 113, chargeMul: 0.85, maxChargers: 3,
+    turns: [0, 18, -14, -16, 22, -10, 14, -18, 12],
+    stops: [
+      { pre: 'c3 d2', w: ['g4', 's2 d2'] },
+      { pre: 'c2', w: ['r4', 'g3 h1'], items: ['tnt', 'sg'] },
+      { pre: 'd3', w: ['d5', 's2 g3'], items: ['hp'] },
+      { pre: 'c3', w: ['h1 r3', 'g4 d3'], items: ['tnt', 'gt'] },
+      { pre: 'd3', w: ['s3 g2', 'h2'], items: ['hp'] },
+      { pre: 'c4', w: ['g4 r2', 'd4 s2', 'h1 g3 r2'], items: ['tnt', 'sg', 'hp'] },
+    ] },
+  { set: 'modern', face: 'gunship', name: 'Breakwater', breather: 0.2, outlaw: 'Black Kite', theme: 'portDawn', seed: 127, chargeMul: 0.8, maxChargers: 3,
+    turns: [0, -12, 16, -14, 10, 12, -16, 8],
+    stops: [
+      { pre: 'c3', w: ['g4 s1', 'r3 d3'], items: ['sg'] },
+      { pre: 'd3', w: ['h1 g3', 's2 r3'], items: ['tnt', 'hp'] },
+      { pre: 'c3', w: ['d5 g2', 'h2'], items: ['gt'] },
+      { pre: 'c2 d2', w: ['s3 g3', 'r4 h1'], items: ['tnt', 'hp'] },
+      { pre: '', boss: 'boss2', items: ['hp', 'gt', 'sg'] },
+    ] },
 ];
+// Position of a stage inside its own campaign, from 0.
+export const stageNo = (idx) => LEVELS.slice(0, idx).filter((l) => l.set === LEVELS[idx].set).length;
 
 // Model slots. Each one shows a built-in stand-in until a GLB is loaded into it.
 // fit: target height in metres (length for guns). kind: char stands on the ground, fly is centred, gun is held, prop sits on the ground.
 const STYLE = 'Stylized low-poly game model, chunky shapes, hand-painted flat colors, rusty wild-west robot, single object on a plain background';
+const STYLE_M = 'Stylized low-poly game model, chunky shapes, hand-painted flat colors, modern military action game, matte materials, single object on a plain background';
 export const SLOTS = [
   { id: 'gunslinger', label: 'Gunslinger', role: 'Common outlaw', kind: 'char', fit: 2.05,
     prompt: `Robot cowboy outlaw, full body, standing A-pose, facing front. Tin-can torso painted rust orange, red bandana over the mouth, brown cowboy hat, one glowing amber visor, small pistol in the right hand. ${STYLE}.` },
@@ -148,4 +261,30 @@ export const SLOTS = [
     prompt: `Red wooden barrel with iron bands and TNT painted in white on the side, a short fuse on top. ${STYLE}.` },
   { id: 'crate', label: 'Supply crate', role: 'Holds health or a gun', kind: 'prop', fit: 0.75,
     prompt: `Small wooden supply crate with iron corners and a rope handle, a brass star badge on the front. ${STYLE}.` },
+
+  // Harbor City. standin names the built-in model used if the GLB cannot load.
+  { id: 'gunman', set: 'modern', standin: 'gunslinger', label: 'Gunman', role: 'Common enemy', kind: 'char', fit: 1.85,
+    prompt: `Masked mercenary gunman, full body, standing A-pose, facing front. Black balaclava, olive tactical vest over a grey hoodie, cargo trousers, combat boots, red armband, assault rifle slung across the chest. ${STYLE_M}.` },
+  { id: 'marksman', set: 'modern', standin: 'sharpshooter', label: 'Marksman', role: 'Sniper on the high ground', kind: 'char', fit: 1.85,
+    prompt: `Masked mercenary sniper, full body, standing A-pose, facing front. Hooded dark green camouflage cloak, black face mask with goggles, long scoped rifle slung across the chest. ${STYLE_M}.` },
+  { id: 'quadcopter', set: 'modern', standin: 'buzzard', label: 'Attack drone', role: 'Flying drone', kind: 'fly', fit: 0.62,
+    prompt: `Military quadcopter attack drone, matte dark grey, four rotors, short gun barrel and a glowing red camera eye underneath, yellow hazard stripe. ${STYLE_M}.` },
+  { id: 'bombrover', set: 'modern', standin: 'roller', label: 'Bomb rover', role: 'Drives at you and explodes', kind: 'char', fit: 0.85,
+    prompt: `Small remote-controlled bomb rover, low dark chassis on four chunky rubber wheels, antenna, blinking red light, bundles of explosives with coloured wires on top. ${STYLE_M}.` },
+  { id: 'juggernaut', set: 'modern', standin: 'bruiser', label: 'Juggernaut', role: 'Heavy in blast armor', kind: 'char', fit: 2.25,
+    prompt: `Heavily armored mercenary in a bulky black bomb-disposal suit, full body, standing A-pose, facing front. Ballistic helmet with dark visor, red stripe on the chest plate, light machine gun slung across the chest. ${STYLE_M}.` },
+  { id: 'guntruck', set: 'modern', standin: 'boilerbill', label: 'The War Wagon', role: 'Boss of the garage', kind: 'char', fit: 2.7,
+    prompt: `Armored pickup truck, matte black with welded rusty steel plates, bull bar, armored windows, heavy machine gun turret with a gun shield in the cargo bed, side view. ${STYLE_M}.` },
+  { id: 'gunship', set: 'modern', standin: 'ironbaron', label: 'Black Kite', role: 'Final boss', kind: 'fly', fit: 3.0,
+    prompt: `Black attack helicopter gunship in flight, tinted cockpit glass, stub wings with rocket pods, chin-mounted minigun, main rotor and tail rotor, red stripe on the tail. ${STYLE_M}.` },
+  { id: 'pistol', set: 'modern', standin: 'revolver', label: 'Pistol', role: 'Your starting gun', kind: 'gun', fit: 0.42,
+    prompt: `Modern semi-automatic 9mm pistol, matte black polymer frame, squared steel slide, textured grip, no markings, side view. ${STYLE_M}.` },
+  { id: 'shotgun', set: 'modern', standin: 'scattergun', label: 'Shotgun', role: 'Pickup: wide blast', kind: 'gun', fit: 0.95,
+    prompt: `Modern tactical pump-action shotgun, matte black, pistol grip, ribbed pump forend, short stock, no markings, side view. ${STYLE_M}.` },
+  { id: 'smg', set: 'modern', standin: 'rattler', label: 'SMG', role: 'Pickup: rapid fire', kind: 'gun', fit: 0.7,
+    prompt: `Compact modern submachine gun, matte black, short barrel, straight magazine, folding stock, small red-dot sight, no markings, side view. ${STYLE_M}.` },
+  { id: 'fuelbarrel', set: 'modern', standin: 'tnt', label: 'Fuel drum', role: 'Shoot it to blast enemies', kind: 'prop', fit: 1.0,
+    prompt: `Red steel fuel drum with a yellow flammable hazard stripe and a black cap, slightly dented. ${STYLE_M}.` },
+  { id: 'medcrate', set: 'modern', standin: 'crate', label: 'Supply crate', role: 'Holds health or a gun', kind: 'prop', fit: 0.7,
+    prompt: `Military olive-green supply crate with metal latches, rope handles and a white medical cross on the front. ${STYLE_M}.` },
 ];

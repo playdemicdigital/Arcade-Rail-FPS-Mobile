@@ -1,7 +1,11 @@
 # Rivet Gulch
 
-An arcade rail shooter for phones. You walk automatically through a wild west town, a mine and a canyon.
-The left thumb aims with a joystick, the right thumb presses FIRE. Six stages, two bosses.
+An arcade rail shooter for phones. You walk automatically, the left thumb aims with a joystick and the right
+thumb presses FIRE. Two campaigns of six stages each, four bosses:
+
+- **Rivet Gulch**: outlaw robots in a wild west town, a mine and a canyon. Revolver, scattergun, rattler.
+- **Harbor City**: a masked mercenary cell in a port, a city at night, a parking garage and a subway.
+  Pistol, shotgun, SMG. The group is fictional and stands for no real organisation or country.
 
 It is a plain web page: no build step. Open `index.html` from any web server.
 On its own web address it installs as an app (Add to Home Screen) and plays offline through `sw.js`.
@@ -11,24 +15,39 @@ When you publish changed files, bump `VERSION` in `sw.js`.
 
 | File | What it holds |
 | --- | --- |
-| `js/config.js` | Tuning: guns, robots, stages and their waves, the look of each stage, model slots and their Tripo prompts. |
+| `js/config.js` | Guns, enemy behaviours, the two campaigns and their casts (`SETS`), stages and their waves, the look of each stage, model slots and their Tripo prompts. |
+| `js/tune.js` | Every value the developer panel can change, with its range and default. |
+| `js/dev.js` | The developer panel itself. |
 | `js/main.js` | Start-up, the frame loop, and the director that walks you from fight to fight. |
-| `js/world.js` | Renderer, the rail, and the scenery generators (town, mine, canyon). |
-| `js/entities.js` | Robots, bosses, thrown dynamite, TNT, tin cans, supply crates, and hit detection. |
-| `js/player.js` | Camera, aiming and aim assist, guns. |
+| `js/world.js` | Renderer, the rail, and the scenery generators (town, mine, canyon, port, city, garage and subway). |
+| `js/entities.js` | Enemies, bosses, thrown explosives, barrels, tin cans, supply crates, and hit detection. |
+| `js/player.js` | Camera, aiming, aim zoom and aim assist, guns. |
 | `js/models.js` | Built-in stand-in models and the GLB loader. |
 | `js/hud.js`, `js/ui.js`, `js/input.js` | In-game display, menus, touch controls. |
 | `js/fx.js`, `js/audio.js` | Particles and synthesized sound. |
 | `models/` | The Tripo models, one base64 text file per slot, listed in `models/index.json`. |
 | `posters/` | Portraits for the stage posters. |
 
+## Developer panel
+
+The DEV button in the top-right corner opens a panel of sliders and switches, in tabs: Aim, Camera, Guns,
+Enemies, Player and Debug. Changes apply at once and are kept in the browser's storage on that device
+(`rivetgulch.dev.v1`). "Copy changed values" on the Debug tab gives the changed values as JSON; to make them the
+defaults for everyone, put them in the `def` fields of `SCHEMA` in `js/tune.js`.
+
+The button is visible to anyone who opens the game. To hide it before a public release, remove `#btnDev` from
+`index.html` or hide it in `css/style.css`.
+
 ## Models
 
-Every robot, gun and prop is a slot: `gunslinger`, `sharpshooter`, `buzzard`, `roller`, `bruiser`, `boilerbill`,
-`ironbaron`, `revolver`, `scattergun`, `rattler`, `tnt`, `crate`. A slot shows a built-in stand-in until it has a model.
+Every enemy, gun and prop is a slot. Rivet Gulch: `gunslinger`, `sharpshooter`, `buzzard`, `roller`, `bruiser`,
+`boilerbill`, `ironbaron`, `revolver`, `scattergun`, `rattler`, `tnt`, `crate`. Harbor City: `gunman`, `marksman`,
+`quadcopter`, `bombrover`, `juggernaut`, `guntruck`, `gunship`, `pistol`, `shotgun`, `smg`, `fuelbarrel`, `medcrate`.
+A slot shows a built-in stand-in until it has a model. A campaign's models load the first time one of its stages starts.
 
 The shipped models were generated with Tripo (text to model, P2 series). The gunslinger and sharpshooter are
-rigged and carry three clips: `idle`, `walk` and `shoot`. Models are stored as base64 text (`name.glb.txt`)
+rigged and carry three clips: `idle`, `walk` and `shoot`. The gunman, marksman and juggernaut carry a fourth, `fall`.
+The guns are generic designs with no maker's names or markings. Models are stored as base64 text (`name.glb.txt`)
 because some hosts will not serve `.glb` files; a plain `.glb` in `models/index.json` also works where the host allows it.
 
     { "gunslinger": { "file": "gunslinger.glb.txt", "turn": 3 } }

@@ -185,6 +185,7 @@ function boss(main, trim, baron) {
 
 const built = {};
 function standin(slot) {
+  if (!STANDIN[slot] && SLOT[slot] && SLOT[slot].standin) slot = SLOT[slot].standin;      // borrowed stand-in
   if (built[slot]) return built[slot];
   const d = STANDIN[slot]();
   d.geo = {};
@@ -335,23 +336,38 @@ async function fetchModel(file) {
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return u8.buffer;
 }
-export async function loadShipped(onProgress) {
-  let index = {};
-  try { const r = await fetch('models/index.json', { cache: 'no-cache' }); if (r.ok) index = await r.json(); } catch (e) { return 0; }
-  const slots = Object.keys(index).filter((k) => SLOT[k] && index[k] && index[k].file);
-  let done = 0;
-  await Promise.all(slots.map(async (slot) => {
-    shipped[slot] = index[slot];
-    try {
-      const buf = await fetchModel(index[slot].file);
-      if (!custom[slot] || custom[slot].source !== 'device') await setCustom(slot, buf, index[slot].file, index[slot].turn || 0, 'shipped');
-    } catch (e) { console.warn('Model ' + slot + ' did not load; using the stand-in.', e); }
-    done++; if (onProgress) onProgress(done, slots.length);
-  }));
-  return slots.length;
+let indexP = null;
+const setLoads = {};
+const getIndex = () => indexP || (indexP = fetch('models/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+// Load one campaign's models. Asked for twice, it loads once. A model that fails leaves its stand-in in place.
+export function loadSet(set, onProgress) {
+  if (setLoads[set]) return setLoads[set];
+  return (setLoads[set] = (async () => {
+    const index = await getIndex();
+    const slots = Object.keys(index).filter((k) => SLOT[k] && (SLOT[k].set || 'west') === set && index[k] && index[k].file);
+    let done = 0;
+    await Promise.all(slots.map(async (slot) => {
+      shipped[slot] = index[slot];
+      try {
+        const buf = await fetchModel(index[slot].file);
+        if (!custom[slot] || custom[slot].source !== 'device') await setCustom(slot, buf, index[slot].file, index[slot].turn || 0, 'shipped');
+      } catch (e) { console.warn('Model ' + slot + ' did not load; using the stand-in.', e); }
+      done++; if (onProgress) onProgress(done, slots.length);
+    }));
+    return slots.length;
+  })());
+}
+export const setLoaded = (set) => !!setLoads[set];
+// Fetch a campaign's model files without building them, so the offline cache holds them before they are needed.
+export async function warmSet(set) {
+  const index = await getIndex();
+  for (const k of Object.keys(index)) {
+    if (setLoads[set]) return;
+    if (SLOT[k] && (SLOT[k].set || 'west') === set && index[k] && index[k].file) await fetch('models/' + index[k].file).then((r) => r.arrayBuffer()).catch(() => {});
+  }
 }
 export async function restoreShipped(slot) {
-  const s = shipped[slot];
+  const s = shipped[slot] || (await getIndex())[slot];
   if (!s) { clearCustom(slot); return false; }
   await setCustom(slot, await fetchModel(s.file), s.file, s.turn || 0, 'shipped');
   return true;
@@ -375,16 +391,27 @@ function glbInst(slot) {
     acts.idle = find(/idle|stand|breath/i) || c.clips[0];
     acts.move = find(/walk|run|move|fly/i) || acts.idle;
     acts.attack = find(/attack|shoot|fire|aim/i) || null;
+    acts.fall = find(/fall|death|die|dead/i) || null;
     for (const k of Object.keys(acts)) if (acts[k]) acts[k] = mixer.clipAction(acts[k]);
     acts.cur = acts.idle; acts.cur.play();
   }
   const s = SLOT[slot];
+  let dead = false;
   return {
+    // Play the falling clip once and hold its last frame. Returns its length in seconds, or 0 if the model has none.
+    die() {
+      if (!mixer || !acts.fall) return 0;
+      dead = true;
+      acts.fall.reset(); acts.fall.setLoop(THREE.LoopOnce, 1); acts.fall.clampWhenFinished = true; acts.fall.timeScale = 1.5; acts.fall.play();
+      acts.cur.crossFadeTo(acts.fall, 0.12, false); acts.cur = acts.fall;
+      return acts.fall.getClip().duration / 1.5;
+    },
     root, parts: {}, custom: true, muzzle: s.kind === 'gun' ? [0, 0.04, s.fit * 0.8] : null,
     flash(v) { for (const m of mats) if (m.userData.em) m.emissive.copy(m.userData.em).addScalar(v * 0.8); },
+    lift(v) { for (const m of mats) if (m.userData.em) { m.userData.em.setScalar(v); m.emissive.setScalar(v); } },       // self-lit level, for dark models in dark places
     pose(dt, o) {
       if (mixer) {
-        const want = o.aim > 0.05 && acts.attack ? acts.attack : (o.moving ? acts.move : acts.idle);
+        const want = dead ? acts.cur : o.aim > 0.05 && acts.attack ? acts.attack : (o.moving ? acts.move : acts.idle);
         if (want && want !== acts.cur) { want.reset().play(); acts.cur.crossFadeTo(want, 0.2, false); acts.cur = want; }
         mixer.update(dt);
       } else if (s.kind !== 'gun') {

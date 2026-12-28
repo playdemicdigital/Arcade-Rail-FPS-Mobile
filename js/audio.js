@@ -55,6 +55,9 @@ function noise(dur, vol, type, f0, f1, q, when, bus) {
 
 export const sfx = {
   shot() { noise(0.16, 0.7, 'lowpass', 5200, 500, 0.6); tone('square', 210, 55, 0.12, 0.35); tone('sine', 120, 40, 0.2, 0.5); },
+  pistol() { noise(0.1, 0.6, 'lowpass', 6500, 900, 0.6); tone('square', 320, 90, 0.07, 0.3); tone('sine', 150, 55, 0.12, 0.4); },
+  smg() { noise(0.06, 0.5, 'bandpass', 3000, 1200, 0.7); tone('square', 230, 90, 0.05, 0.22); },
+  down() { tone('sine', 140, 50, 0.22, 0.35); noise(0.14, 0.25, 'lowpass', 700, 200, 0.7); },
   scatter() { noise(0.3, 0.95, 'lowpass', 3600, 260, 0.5); tone('sine', 110, 32, 0.32, 0.7); tone('square', 150, 50, 0.14, 0.3); },
   rattler() { noise(0.07, 0.5, 'bandpass', 2400, 900, 0.8); tone('square', 170, 70, 0.06, 0.25); },
   empty() { tone('square', 900, 700, 0.03, 0.15); },
@@ -96,8 +99,26 @@ function whistle(f, when, dur) {
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.13, t + 0.05); g.gain.linearRampToValueAtTime(0.09, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(musBus); o.start(t); l.start(t); o.stop(t + dur + 0.02); l.stop(t + dur + 0.02);
 }
+// Harbor City: a driving minor-key pulse in D, four on the floor.
+const CH2 = [[0, 3, 7], [0, 3, 7], [-2, 2, 5], [-4, 0, 3], [0, 3, 7], [5, 8, 12], [-2, 2, 5], [-5, -1, 2]];
+const LEAD2 = [12, -1, 15, 12, 10, 12, -1, 7, 8, -1, 12, 15, 14, -1, 10, -1, 12, -1, 15, 19, 17, 15, -1, 12, 10, 12, 14, 10, 7, -1, -1, -1];
+const N2 = (semi) => 73.42 * Math.pow(2, semi / 12);           // from low D
+function scheduleModern() {
+  const boss = musKind === 'boss', stepLen = boss ? 0.112 : 0.125;
+  while (musNext < ctx.currentTime + 0.25) {
+    const when = Math.max(0, musNext - ctx.currentTime), bar = ((musStep / 16) | 0) % 8, s = musStep % 16, ch = CH2[bar];
+    if (s % 2 === 0) pluck(N2(ch[0] + (s % 8 === 6 ? 12 : 0)), when, s % 4 === 0 ? 0.26 : 0.16, 0.11);
+    if (s % 4 === 0) tone('sine', 130, 42, 0.13, boss ? 0.6 : musKind === 'calm' ? 0.25 : 0.45, when, musBus);
+    if (s % 4 === 2) noise(0.03, boss ? 0.14 : 0.09, 'highpass', 7000, 7000, 1, when, musBus);
+    if (s % 8 === 4 && musKind !== 'calm') noise(0.09, boss ? 0.3 : 0.2, 'bandpass', 1800, 1800, 0.9, when, musBus);
+    if (s % 8 === 3 || s % 8 === 6) pluck(N2(ch[1] + 12), when, 0.07, 0.18), pluck(N2(ch[2] + 12), when, 0.07, 0.18);
+    if (s % 4 === 0 && musKind !== 'calm') { const n = LEAD2[(bar * 4 + s / 4) % LEAD2.length]; if (n >= 0 && (bar >= 4 || boss)) tone('square', N2(n + 12), N2(n + 12), stepLen * 3.2, 0.045, when, musBus); }
+    musNext += stepLen; musStep++;
+  }
+}
 function schedule() {
   if (!ctx || musKind === 'none') return;
+  if (musStyle === 'modern') return scheduleModern();
   const boss = musKind === 'boss', stepLen = boss ? 0.118 : 0.142;
   while (musNext < ctx.currentTime + 0.25) {
     const when = Math.max(0, musNext - ctx.currentTime), bar = ((musStep / 16) | 0) % 8, s = musStep % 16, ch = CH[bar];
@@ -111,10 +132,14 @@ function schedule() {
     musNext += stepLen; musStep++;
   }
 }
+let musStyle = 'west', musPlaying = 'west';
 export const music = {
+  // Which campaign's tune to play. Takes effect at the next play().
+  style(name) { musStyle = name === 'modern' ? 'modern' : 'west'; },
   play(kind) {
     if (!ctx) { musKind = kind; return; }
-    if (kind === musKind && musTimer) return;
+    if (kind === musKind && musTimer && musPlaying === musStyle) return;
+    musPlaying = musStyle;
     musKind = kind; musStep = 0; musNext = ctx.currentTime + 0.08;
     if (musTimer) clearInterval(musTimer);
     musTimer = kind === 'none' ? null : setInterval(schedule, 80);

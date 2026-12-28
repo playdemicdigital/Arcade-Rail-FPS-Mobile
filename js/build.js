@@ -182,6 +182,22 @@ export function makeTextures() {
     g.fillStyle = gr; g.fillRect(-32, -32, 64, 64);
   });
 
+  // Office-block facade: 8 windows by 8 floors a tile, with a matching glow map for the windows that are lit.
+  const lit = []; for (let i = 0; i < 64; i++) lit.push(r01() < 0.3 ? (r01() < 0.75 ? '#ffd9a0' : '#cfe6ff') : null);
+  TEX.windows = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 64; i++) {
+      const x = (i % 8) * 32, y = ((i / 8) | 0) * 32;
+      g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(x, y + 29, 32, 3);
+      g.fillStyle = lit[i] ? '#6a6f78' : '#2c333d'; g.fillRect(x + 6, y + 6, 20, 19);
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + 6, y + 6, 20, 3);
+    }
+  }, true);
+  TEX.windowsLit = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 64; i++) if (lit[i]) { g.fillStyle = lit[i]; g.fillRect((i % 8) * 32 + 6, ((i / 8) | 0) * 32 + 6, 20, 19); }
+  }, true);
+
   // Shop signs: 2 columns by 4 rows.
   TEX.signNames = ['SALOON', 'BANK', 'OIL & PARTS', 'SHERIFF', 'GENERAL STORE', 'HOTEL', 'ASSAY OFFICE', 'BLACKSMITH'];
   TEX.signs = canvasTex(1024, 512, (g) => {

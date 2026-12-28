@@ -1,0 +1,74 @@
+// Developer tuning. Every value the developer panel can change lives here, with the schema the panel is built from.
+// Game code reads TUNE.<key> where the value is used, so a change in the panel takes effect at once.
+// Values are kept in this browser only (localStorage). "Copy values" in the panel exports them as text.
+const KEY = 'rivetgulch.dev.v1';
+
+export const TABS = ['Aim', 'Camera', 'Guns', 'Enemies', 'Player', 'Debug'];
+
+// type: range (default) or bool. unit is only shown next to the number.
+export const SCHEMA = [
+  { k: 'stickRange', tab: 'Aim', label: 'Aim boundary size', unit: 'px', min: 50, max: 280, step: 2, def: 120, help: 'How far the thumb travels from where it lands to the edge of the aim. Bigger is slower and finer.' },
+  { k: 'aimSmooth', tab: 'Aim', label: 'Aim smoothing', min: 4, max: 60, step: 1, def: 26, help: 'Lower is floatier, higher follows the thumb more tightly.' },
+  { k: 'recenter', tab: 'Aim', label: 'Aim returns to centre on release', type: 'bool', def: true, help: 'Off: the aim stays where you let go, and the next touch carries on from there.' },
+  { k: 'viewTurn', tab: 'Aim', label: 'View turns with the aim', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
+  { k: 'assistLean', tab: 'Aim', label: 'Aim assist pull', min: 0, max: 1, step: 0.05, def: 0.6, help: 'How strongly the crosshair leans onto a nearby enemy (Normal assist).' },
+  { k: 'assistReach', tab: 'Aim', label: 'Aim assist reach', unit: '°', min: 0, max: 6, step: 0.1, def: 2.3 },
+  { k: 'shotSnap', tab: 'Aim', label: 'Shot snaps to enemies within', unit: '°', min: 0, max: 5, step: 0.1, def: 1.7 },
+  { k: 'glideSpeed', tab: 'Aim', label: 'Glide aiming speed', unit: 'x', min: 0.3, max: 3, step: 0.05, def: 1.2 },
+
+  { k: 'fov', tab: 'Camera', label: 'Field of view', unit: 'x', min: 0.7, max: 1.4, step: 0.01, def: 1, help: 'Wider than 1 shows more; the aim zoom below is applied on top.' },
+  { k: 'adsOn', tab: 'Camera', label: 'Zoom in while aiming', type: 'bool', def: true },
+  { k: 'adsZoom', tab: 'Camera', label: 'Aim zoom amount', unit: 'x', min: 1, max: 2, step: 0.01, def: 1.18 },
+  { k: 'adsIn', tab: 'Camera', label: 'Zoom-in time', unit: 's', min: 0.02, max: 0.8, step: 0.01, def: 0.16 },
+  { k: 'adsOut', tab: 'Camera', label: 'Zoom-out time', unit: 's', min: 0.02, max: 0.8, step: 0.01, def: 0.22 },
+  { k: 'adsGun', tab: 'Camera', label: 'Gun moves to centre while aiming', min: 0, max: 1, step: 0.05, def: 0.35 },
+  { k: 'headBob', tab: 'Camera', label: 'Head bob', unit: 'x', min: 0, max: 2.5, step: 0.05, def: 1 },
+  { k: 'shake', tab: 'Camera', label: 'Screen shake', unit: 'x', min: 0, max: 2.5, step: 0.05, def: 1 },
+  { k: 'jog', tab: 'Camera', label: 'Walking speed', unit: 'm/s', min: 2, max: 12, step: 0.1, def: 5.2 },
+
+  { k: 'fireRate', tab: 'Guns', label: 'Fire rate', unit: 'x', min: 0.4, max: 3, step: 0.05, def: 1 },
+  { k: 'reloadTime', tab: 'Guns', label: 'Reload time', unit: 'x', min: 0.2, max: 2.5, step: 0.05, def: 1 },
+  { k: 'damage', tab: 'Guns', label: 'Bullet damage', unit: 'x', min: 0.5, max: 5, step: 0.1, def: 1 },
+  { k: 'magSize', tab: 'Guns', label: 'Sidearm magazine size', unit: 'x', min: 0.5, max: 3, step: 0.1, def: 1 },
+  { k: 'pickupAmmo', tab: 'Guns', label: 'Ammo in a picked-up gun', unit: 'x', min: 0.5, max: 4, step: 0.1, def: 1 },
+  { k: 'spread', tab: 'Guns', label: 'Bullet spread', unit: 'x', min: 0, max: 3, step: 0.05, def: 1 },
+  { k: 'recoil', tab: 'Guns', label: 'Recoil kick', unit: 'x', min: 0, max: 3, step: 0.05, def: 1 },
+  { k: 'infAmmo', tab: 'Guns', label: 'Never run out of ammo', type: 'bool', def: false },
+
+  { k: 'windup', tab: 'Enemies', label: 'Wind-up before they shoot', unit: 'x', min: 0.25, max: 3, step: 0.05, def: 1, help: 'Lower makes every enemy fire sooner.' },
+  { k: 'cooldown', tab: 'Enemies', label: 'Pause between their shots', unit: 'x', min: 0.1, max: 3, step: 0.05, def: 1 },
+  { k: 'shooters', tab: 'Enemies', label: 'How many may shoot at once', min: 0, max: 6, step: 1, def: 0, help: '0 uses each stage\'s own number.' },
+  { k: 'enemyHp', tab: 'Enemies', label: 'Enemy health', unit: 'x', min: 0.5, max: 5, step: 0.1, def: 1 },
+  { k: 'bossHp', tab: 'Enemies', label: 'Boss health', unit: 'x', min: 0.2, max: 4, step: 0.1, def: 1 },
+  { k: 'enemyDmg', tab: 'Enemies', label: 'Enemy damage', unit: 'x', min: 0, max: 3, step: 0.5, def: 1 },
+  { k: 'spawnPace', tab: 'Enemies', label: 'Time between enemies appearing', unit: 'x', min: 0.2, max: 3, step: 0.05, def: 1 },
+  { k: 'passive', tab: 'Enemies', label: 'Enemies hold their fire', type: 'bool', def: false },
+
+  { k: 'hearts', tab: 'Player', label: 'Hearts', min: 1, max: 12, step: 1, def: 6 },
+  { k: 'god', tab: 'Player', label: 'Take no damage', type: 'bool', def: false },
+  { k: 'mercy', tab: 'Player', label: 'Safe time after a hit', unit: 's', min: 0, max: 3, step: 0.05, def: 0.9 },
+  { k: 'heal', tab: 'Player', label: 'Health pickup restores', unit: 'hearts', min: 1, max: 6, step: 1, def: 2 },
+  { k: 'streakStep', tab: 'Player', label: 'Hits in a row per bounty multiplier', min: 2, max: 12, step: 1, def: 4 },
+
+  { k: 'timeScale', tab: 'Debug', label: 'Game speed', unit: 'x', min: 0.1, max: 2, step: 0.05, def: 1 },
+  { k: 'showFps', tab: 'Debug', label: 'Show frames per second', type: 'bool', def: false },
+  { k: 'showHits', tab: 'Debug', label: 'Show hit zones', type: 'bool', def: false },
+  { k: 'unlockAll', tab: 'Debug', label: 'Unlock every stage', type: 'bool', def: false },
+];
+
+export const TUNE = {};
+for (const s of SCHEMA) TUNE[s.k] = s.def;
+
+export function loadTune() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || '{}');
+    for (const s of SCHEMA) {
+      const v = d[s.k];
+      if (s.type === 'bool') { if (typeof v === 'boolean') TUNE[s.k] = v; } else if (Number.isFinite(v)) TUNE[s.k] = Math.min(s.max, Math.max(s.min, v));
+    }
+  } catch (e) { /* defaults */ }
+}
+export function saveTune() { try { localStorage.setItem(KEY, JSON.stringify(TUNE)); } catch (e) { /* not kept */ } }
+export function resetTune() { for (const s of SCHEMA) TUNE[s.k] = s.def; saveTune(); }
+// Only the values that differ from the defaults, for sharing.
+export function changedTune() { const o = {}; for (const s of SCHEMA) if (TUNE[s.k] !== s.def) o[s.k] = TUNE[s.k]; return o; }

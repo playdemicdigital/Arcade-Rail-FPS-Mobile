@@ -1,8 +1,9 @@
 // The in-game display: hearts, bounty, ammo and stage progress as page elements,
 // plus a 2D canvas over the 3D view for the crosshair, attack warnings and floating bounty numbers.
-import { CFG, WEAPONS } from './config.js';
+import { WEAPONS, stageNo } from './config.js';
+import { TUNE } from './tune.js';
 import { G } from './ctx.js';
-import { P, toScreen } from './player.js';
+import { P, toScreen, magOf, reloadSpan } from './player.js';
 import { E } from './entities.js';
 import { FX } from './fx.js';
 import { W } from './world.js';
@@ -12,16 +13,13 @@ import * as THREE from '../vendor/three.module.min.js';
 const $ = (id) => document.getElementById(id);
 let cv, g, dpr = 1, vw = 0, vh = 0;
 const el = {};
-const last = { hp: -1, score: -1, mult: -1, ammo: -1, weapon: '', reloading: null, stop: -2, boss: -1 };
+const last = { hp: -1, hearts: -1, score: -1, mult: -1, ammo: -1, mag: -1, weapon: '', reloading: null, stop: -2, boss: -1 };
 const sp = { x: 0, y: 0 }, _t = new THREE.Vector3();
 let hitMark = 0, hitKind = 0, hurtT = 0, hurtAng = 0, calloutTimer = 0, hintTimer = 0;
 
 export function initHud() {
   cv = $('fx'); g = cv.getContext('2d');
   for (const id of ['hud', 'hearts', 'wName', 'ammo', 'stageName', 'railFill', 'railPips', 'score', 'mult', 'bossBar', 'bossName', 'bossFill', 'callout', 'hint', 'vignette', 'btnReload']) el[id] = $(id);
-  let h = '';
-  for (let i = 0; i < CFG.maxHP; i++) h += '<i></i>';
-  el.hearts.innerHTML = h;
   resizeHud();
 }
 
@@ -31,11 +29,11 @@ export function resizeHud() {
   cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
 }
 
-export function showHud(on) { el.hud.hidden = !on; if (!on) { g.clearRect(0, 0, cv.width, cv.height); el.vignette.className = ''; } }
+export function showHud(on) { el.hud.hidden = !on; document.body.classList.toggle('inplay', !!on); if (!on) { g.clearRect(0, 0, cv.width, cv.height); el.vignette.className = ''; } }
 
 // Stage name and one pip per fight on the progress bar.
 export function setupHud(def, layout, idx) {
-  el.stageName.textContent = `${idx + 1} · ${def.name}`;
+  el.stageName.textContent = `${stageNo(idx) + 1} · ${def.name}`;
   el.railPips.innerHTML = layout.stops.map((s) => `<i style="left:${(s.s / layout.end) * 100}%" class="${s.def.boss ? 'boss' : ''}"></i>`).join('');
   for (const k of Object.keys(last)) last[k] = k === 'weapon' ? '' : -3;
   last.reloading = null;
@@ -59,15 +57,17 @@ export function markHurt(from) {
 export function popMult() { el.mult.classList.remove('pop'); void el.mult.offsetWidth; el.mult.classList.add('pop'); }
 
 function syncDom(mult) {
+  if (TUNE.hearts !== last.hearts) { last.hearts = TUNE.hearts; last.hp = -1; let h = ''; for (let i = 0; i < TUNE.hearts; i++) h += '<i></i>'; el.hearts.innerHTML = h; }
   if (P.hp !== last.hp) { last.hp = P.hp; [...el.hearts.children].forEach((n, i) => n.classList.toggle('off', i >= P.hp)); }
   const sc = Math.round(G.stats.score);
   if (sc !== last.score) { last.score = sc; el.score.textContent = money(sc); }
   if (mult !== last.mult) { last.mult = mult; el.mult.textContent = 'x' + mult; el.mult.classList.toggle('hot', mult > 1); }
-  const w = WEAPONS[P.weapon], reloading = P.reloadT > 0;
-  if (P.weapon !== last.weapon || P.ammo !== last.ammo || reloading !== last.reloading) {
-    last.weapon = P.weapon; last.ammo = P.ammo; last.reloading = reloading;
+  const w = WEAPONS[P.weapon], reloading = P.reloadT > 0, mag = magOf(w);
+  if (P.weapon !== last.weapon || P.ammo !== last.ammo || reloading !== last.reloading || mag !== last.mag) {
+    last.weapon = P.weapon; last.ammo = P.ammo; last.reloading = reloading; last.mag = mag;
     el.wName.textContent = w.label;
-    if (w.mag) { let h = ''; for (let i = 0; i < w.mag; i++) h += `<i class="${i < P.ammo ? '' : 'off'}"></i>`; el.ammo.innerHTML = h; }
+    if (w.mag && mag <= 18) { let h = ''; for (let i = 0; i < mag; i++) h += `<i class="${i < P.ammo ? '' : 'off'}"></i>`; el.ammo.innerHTML = h; }
+    else if (w.mag) el.ammo.textContent = `${P.ammo} / ${mag}`;
     else el.ammo.textContent = P.ammo;
     el.ammo.classList.toggle('reloading', reloading);
     el.btnReload.classList.toggle('need', !!w.mag && P.ammo === 0 && !reloading);
@@ -85,7 +85,8 @@ function syncDom(mult) {
 
 function ring(x, y, r, k, col, lw) { g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
 
-const ICON = { hp: ['HEALTH', '#39c5b0'], sg: ['SCATTERGUN', '#ffc247'], gt: ['RATTLER', '#ffc247'] };
+// Label over a supply crate: what is inside.
+const crateLabel = (item) => (item === 'hp' ? [(G.set ? G.set.hp : 'Health').toUpperCase(), '#39c5b0'] : [(G.set ? WEAPONS[G.set.weapons[item]].label : 'GUN').toUpperCase(), '#ffc247']);
 
 export function drawHud(dt, mult) {
   syncDom(mult);
@@ -96,6 +97,7 @@ export function drawHud(dt, mult) {
   g.clearRect(0, 0, vw, vh);
   g.lineCap = 'round';
   const unit = Math.min(vw, vh) / 390;        // sizes are tuned for a 390 px short side
+  const modern = !!G.set && G.set.music === 'modern';        // Harbor City uses the plain condensed face
 
   // Attack warnings: a ring closes on a robot as it winds up. Shoot it before the ring shuts.
   for (const e of E.list) {
@@ -104,7 +106,7 @@ export function drawHud(dt, mult) {
       if (e.pos.distanceTo(G.eye) > 30) continue;
       _t.copy(e.pos).setY(1.25);
       const p = toScreen(_t, sp);
-      if (p) { const ic = ICON[e.item] || ICON.hp; g.font = `700 ${12 * unit}px 'Saira Condensed', sans-serif`; g.textAlign = 'center'; const tw = g.measureText(ic[0]).width + 14 * unit;
+      if (p) { const ic = crateLabel(e.item || 'hp'); g.font = `700 ${12 * unit}px 'Saira Condensed', sans-serif`; g.textAlign = 'center'; const tw = g.measureText(ic[0]).width + 14 * unit;
         g.fillStyle = 'rgba(27,15,20,0.75)'; g.fillRect(p.x - tw / 2, p.y - 10 * unit, tw, 19 * unit); g.fillStyle = ic[1]; g.fillText(ic[0], p.x, p.y + 4 * unit); }
       continue;
     }
@@ -129,7 +131,7 @@ export function drawHud(dt, mult) {
     ring(p.x, p.y, r, 1, col, (hot ? 4 : 3) * unit);
     g.globalAlpha = 0.5; ring(p.x, p.y, base, 1, col, 1.5 * unit);
     g.globalAlpha = 1;
-    if (hot) { g.fillStyle = col; g.font = `${24 * unit}px Rye, serif`; g.textAlign = 'center'; g.fillText('!', p.x, p.y - base - 8 * unit); }
+    if (hot) { g.fillStyle = col; g.font = modern ? `700 ${26 * unit}px 'Saira Condensed', sans-serif` : `${24 * unit}px Rye, serif`; g.textAlign = 'center'; g.fillText('!', p.x, p.y - base - 8 * unit); }
     if (e.type === 'sniper') { g.globalAlpha = 0.25 + 0.6 * k; g.strokeStyle = '#ff3a30'; g.lineWidth = 1.5 * unit; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(vw / 2, vh * 0.98); g.stroke(); g.globalAlpha = 1; }
   }
 
@@ -139,7 +141,7 @@ export function drawHud(dt, mult) {
     if (!p) continue;
     const f = pp.t / pp.life;
     g.globalAlpha = f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3;
-    g.font = `${(16 + 6 * pp.size) * unit * (f < 0.12 ? 0.6 + f * 3.3 : 1)}px Rye, serif`;
+    g.font = `${modern ? '700 ' : ''}${(16 + 6 * pp.size) * (modern ? 1.12 : 1) * unit * (f < 0.12 ? 0.6 + f * 3.3 : 1)}px ${modern ? "'Saira Condensed', sans-serif" : 'Rye, serif'}`;
     g.textAlign = 'center';
     g.lineWidth = 4 * unit; g.strokeStyle = '#1b0f14'; g.strokeText(pp.text, p.x, p.y - f * 46 * unit);
     g.fillStyle = pp.color; g.fillText(pp.text, p.x, p.y - f * 46 * unit);
@@ -171,7 +173,7 @@ export function drawHud(dt, mult) {
     g.fillStyle = col; g.beginPath(); g.arc(x, y, 2.2 * unit, 0, 7); g.fill();
     if (lock) ring(x, y, 19 * unit, 1, 'rgba(255,90,58,0.7)', 1.5 * unit);
     const w = WEAPONS[P.weapon];
-    if (P.reloadT > 0 && w.mag) ring(x, y, 24 * unit, 1 - P.reloadT / w.reload, '#ffc247', 3.5 * unit);
+    if (P.reloadT > 0 && w.mag) ring(x, y, 24 * unit, 1 - P.reloadT / reloadSpan(), '#ffc247', 3.5 * unit);
     if (hitMark > 0) {
       hitMark -= dt;
       const s = (hitKind ? 15 : 11) * unit, o = 6 * unit;
@@ -180,5 +182,25 @@ export function drawHud(dt, mult) {
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.moveTo(x + sx * o, y + sy * o); g.lineTo(x + sx * s, y + sy * s); }
       g.stroke();
     }
+  }
+  // Developer overlays.
+  if (TUNE.showHits) {
+    g.lineWidth = 1.5;
+    for (const e of E.list) {
+      if (!e.alive) continue;
+      for (const sp3 of e.spheres) {
+        const p = toScreen(sp3.c, sp);
+        if (!p) continue;
+        const r = (sp3.r / Math.max(0.5, sp3.c.distanceTo(G.eye))) * (vh / 2) / Math.tan((W.camera.fov * Math.PI) / 360);
+        g.strokeStyle = !e.hittable ? 'rgba(160,160,160,0.7)' : sp3.crit ? '#ff3a30' : '#39c5b0';
+        g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.stroke();
+      }
+    }
+  }
+  if (TUNE.showFps) {
+    g.font = `700 ${13 * unit}px 'Saira Condensed', sans-serif`; g.textAlign = 'left';
+    const txt = `${Math.round(G.fps || 0)} fps · ${W.renderer.info.render.calls} draws · ${Math.round(W.renderer.info.render.triangles / 1000)}k tris · zoom ${(Math.tan((W.baseFov * Math.PI) / 360) / Math.tan((W.camera.fov * Math.PI) / 360)).toFixed(2)}x`;
+    g.fillStyle = 'rgba(27,15,20,0.7)'; g.fillRect(8, vh * 0.5 - 12 * unit, g.measureText(txt).width + 12, 20 * unit);
+    g.fillStyle = '#f4e6c6'; g.fillText(txt, 14, vh * 0.5 + 2 * unit);
   }
 }

@@ -2,6 +2,7 @@
 // A mouse and keyboard also work, which is handy for testing on a computer.
 import { save } from './store.js';
 import { Audio } from './audio.js';
+import { TUNE } from './tune.js';
 import { clamp } from './util.js';
 
 export const input = {
@@ -12,12 +13,13 @@ export const input = {
 
 let el = null;
 const R = 52;       // glide aiming: how far the thumb travels for full speed, in pixels
-const TRAVEL = 72;  // position aiming: thumb travel from the centre to the border, in pixels, at sensitivity 1
 
 function setKnob(dx, dy) { el.knob.style.transform = `translate(${dx}px, ${dy}px)`; }
-function releaseStick() {
+function releaseStick(force) {
   const s = input.stick;
-  s.id = null; s.x = 0; s.y = 0;
+  s.id = null;
+  // With "returns to centre" off, position aiming keeps the aim where the thumb let go.
+  if (force || TUNE.recenter || save.settings.aimMode === 'glide') { s.x = 0; s.y = 0; }
   el.stick.classList.remove('live'); el.stick.style.transform = ''; setKnob(0, 0);
 }
 function inCircle(node, x, y, pad) {
@@ -27,7 +29,7 @@ function inCircle(node, x, y, pad) {
 
 export function resetInput() {
   input.fire = false; input.fireIds.clear(); input.reload = false; input.pause = false; input.keys = {};
-  if (el) { releaseStick(); el.fire.classList.remove('down'); }
+  if (el) { releaseStick(true); el.fire.classList.remove('down'); }
 }
 
 export function initInput(nodes) {
@@ -38,7 +40,7 @@ export function initInput(nodes) {
   layer.addEventListener('pointerdown', (e) => {
     if (!input.enabled) return;
     Audio.unlock();                 // phones pause sound when the app is put away; a touch brings it back
-    if (e.target.closest && e.target.closest('#btnPause')) return;
+    if (e.target.closest && e.target.closest('#btnPause, #btnDev')) return;
     e.preventDefault();
     const x = e.clientX, y = e.clientY, w = window.innerWidth;
     if (e.pointerType === 'mouse') { input.mouse.x = x; input.mouse.y = y; input.mouse.active = true; if (e.button === 0) { input.fire = true; el.fire.classList.add('down'); } if (e.button === 2) input.reload = true; return; }
@@ -55,6 +57,8 @@ export function initInput(nodes) {
       // The base jumps under the thumb, so there is no need to look down for it.
       const bx = r.left + r.width / 2 - (s.shiftX || 0), by = r.top + r.height / 2 - (s.shiftY || 0);
       s.shiftX = x - bx; s.shiftY = y - by; s.ox = x; s.oy = y;
+      const carry = save.settings.aimMode !== 'glide' && !TUNE.recenter;      // carry on from the held aim
+      s.bx = carry ? s.x : 0; s.by = carry ? s.y : 0;
       el.stick.style.transform = `translate(${s.shiftX}px, ${s.shiftY}px)`;
       el.stick.classList.add('live');
     }
@@ -70,10 +74,10 @@ export function initInput(nodes) {
     if (save.settings.aimMode !== 'glide') {
       // Position aiming: the stick has a fixed, invisible border around the spot where the thumb landed.
       // The offset inside that border is the aim: 30% of the way right points the gun 30% of the way right.
-      const T = clamp(TRAVEL / (save.settings.sens || 1), 36, 150);
-      s.x = clamp(dx / T, -1, 1); s.y = clamp(dy / T, -1, 1);
+      const T = TUNE.stickRange;            // the aim boundary: thumb travel from the centre to the edge of the aim
+      s.x = clamp((s.bx || 0) + dx / T, -1, 1); s.y = clamp((s.by || 0) + dy / T, -1, 1);
       const vis = Math.min(T, 60);
-      setKnob(s.x * vis, s.y * vis);
+      setKnob(clamp(dx / T, -1, 1) * vis, clamp(dy / T, -1, 1) * vis);
       return;
     }
     const d = Math.hypot(dx, dy);
@@ -98,7 +102,7 @@ export function initInput(nodes) {
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   // Stop the page from scrolling, zooming or selecting while the thumbs are down.
   for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'dblclick']) {
-    document.addEventListener(ev, (e) => { if (input.enabled && !(e.target.closest && e.target.closest('.sheet, .screen, #btnPause'))) e.preventDefault(); }, opt);
+    document.addEventListener(ev, (e) => { if (input.enabled && !(e.target.closest && e.target.closest('.sheet, .screen, #btnPause, #btnDev, #dev'))) e.preventDefault(); }, opt);
   }
 
   const KEY = { ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd' };

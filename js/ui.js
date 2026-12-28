@@ -1,13 +1,14 @@
 // Menus: title, stage posters, results, pause and settings, and the model slots.
-import { LEVELS, SLOTS } from './config.js';
+import { LEVELS, SLOTS, SETS, SET_ORDER, stageNo } from './config.js';
+import { TUNE, saveTune } from './tune.js';
 import { save, writeSave, glbPut, glbDel } from './store.js';
 import { Audio, sfx } from './audio.js';
-import { customInfo, setCustom, clearCustom, restoreShipped, shipped } from './models.js';
+import { customInfo, setCustom, clearCustom, restoreShipped, loadSet } from './models.js';
 import { money } from './util.js';
 
 const $ = (id) => document.getElementById(id);
-const PORTRAIT = ['gunslinger', 'sharpshooter', 'boilerbill', 'bruiser', 'buzzard', 'ironbaron'];
-export const UI = { on: {}, open: 'title', sheet: null };
+export const UI = { on: {}, open: 'title', sheet: null, set: null };
+const setKey = (lv) => lv.set || 'west';
 let toastTimer = 0, pendingSlot = null;
 
 export function toast(text, secs) {
@@ -26,6 +27,7 @@ UI.show = (name) => {
 UI.sheetOpen = (name, mode) => {
   for (const id of ['pause', 'models']) $(id).classList.toggle('show', id === name);
   UI.sheet = name;
+  document.body.classList.toggle('sheet-models', name === 'models');
   if (name === 'pause') {
     const playing = mode === 'pause';
     $('pauseTitle').textContent = playing ? 'Paused' : 'Settings';
@@ -34,43 +36,49 @@ UI.sheetOpen = (name, mode) => {
   }
   if (name === 'models') renderModels();
 };
-UI.sheetClose = () => { for (const id of ['pause', 'models']) $(id).classList.remove('show'); UI.sheet = null; };
+UI.sheetClose = () => { for (const id of ['pause', 'models']) $(id).classList.remove('show'); UI.sheet = null; document.body.classList.remove('sheet-models'); };
 
 // ---------- stage posters ----------
 function renderStages() {
-  const row = $('posterRow');
-  let stars = 0;
+  if (!UI.set || !SETS[UI.set]) UI.set = SETS[save.lastSet] ? save.lastSet : 'west';
+  const set = UI.set, info = SETS[set], row = $('posterRow');
+  $('setTabs').innerHTML = SET_ORDER.map((k) => `<button data-set="${k}" class="${k === set ? 'on' : ''}">${SETS[k].label}</button>`).join('');
+  $('stagesTitle').textContent = set === 'modern' ? 'Pick a target' : 'Pick a bounty';
+  let stars = 0, total = 0;
   row.innerHTML = LEVELS.map((lv, i) => {
-    const b = save.best[i], open = i < save.unlocked;
-    stars += b.stars;
+    if (setKey(lv) !== set) return '';
+    const n = stageNo(i), b = save.best[i], open = TUNE.unlockAll || n < (save.unl[set] || 1);
+    stars += b.stars; total += 3;
     const st = [0, 1, 2].map((k) => (k < b.stars ? '★' : '<b>★</b>')).join('');
-    const pay = !open ? `Clear stage ${i} first` : b.score ? `Best ${money(b.score)}` : 'Not cleared yet';
-    return `<button class="poster wanted${open ? '' : ' locked'}" data-i="${i}" style="--tilt:${((i * 37) % 5) * 0.5 - 1}deg"${open ? '' : ' aria-disabled="true"'}>
-      <h3>${open ? 'Wanted' : 'Locked'}</h3>
-      <div class="plate" style="background-image:url(posters/${PORTRAIT[i]}.webp)"></div>
+    const pay = !open ? `Clear stage ${n} first` : b.score ? `Best ${money(b.score)}` : 'Not cleared yet';
+    return `<button class="poster wanted${set === 'modern' ? ' dossier' : ''}${open ? '' : ' locked'}" data-i="${i}" data-n="${n}" style="--tilt:${((n * 37) % 5) * 0.5 - 1}deg"${open ? '' : ' aria-disabled="true"'}>
+      <h3>${open ? info.head : 'Locked'}</h3>
+      <div class="plate" style="background-image:url(posters/${lv.face}.webp)"></div>
       <div class="who">${lv.outlaw}</div>
-      <div class="where">Stage ${i + 1} · ${lv.name}</div>
+      <div class="where">Stage ${n + 1} · ${lv.name}</div>
       <div class="st">${st}</div>
       <div class="pay">${pay}</div>
     </button>`;
   }).join('');
-  $('totalStars').textContent = `★ ${stars} / ${LEVELS.length * 3}`;
-  const cur = row.children[Math.min(save.unlocked, LEVELS.length) - 1];
+  $('totalStars').textContent = `★ ${stars} / ${total}`;
+  const cur = row.children[Math.min(save.unl[set] || 1, row.children.length) - 1];
   if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ } }
 }
 
 // ---------- results ----------
 UI.showResult = (r) => {
   const lv = LEVELS[r.idx];
-  $('resStage').textContent = `Stage ${r.idx + 1} · ${lv.name}`;
-  $('resTitle').textContent = r.won ? 'Bounty paid' : 'Shot down';
+  const mine = LEVELS.filter((l) => setKey(l) === setKey(lv)).length, modern = setKey(lv) === 'modern';
+  $('resStage').textContent = `${SETS[setKey(lv)].label} · Stage ${stageNo(r.idx) + 1} · ${lv.name}`;
+  document.querySelector('.result-card').classList.toggle('dossier', modern);
+  $('resTitle').textContent = r.won ? (modern ? 'Target down' : 'Bounty paid') : 'Shot down';
   document.querySelector('.result-card').classList.toggle('lost', !r.won);
   $('resBounty').textContent = money(r.score);
-  $('resBest').textContent = r.won ? (r.newBest ? 'New best bounty for this stage.' : `Your best here is ${money(r.best)}.`) : `${lv.outlaw} got away, and the bounty is forfeit.`;
+  $('resBest').textContent = r.won ? (r.newBest ? (modern ? 'New best score for this stage.' : 'New best bounty for this stage.') : `Your best here is ${money(r.best)}.`) : modern ? `${lv.outlaw} got away. Go again.` : `${lv.outlaw} got away, and the bounty is forfeit.`;
   $('resStars').innerHTML = r.won ? [['Stage cleared', r.stars[0]], ['Accuracy 65% or better', r.stars[1]], ['Lost 2 hearts or fewer', r.stars[2]]].map(([t, ok]) => `<span class="${ok ? 'got' : ''}">${t}</span>`).join('') : '';
   const s = r.stats, mm = Math.floor(s.time / 60), ss = String(Math.floor(s.time % 60)).padStart(2, '0');
-  $('resStats').innerHTML = [['Accuracy', s.acc + '%'], ['Robots scrapped', s.kills], ['Best streak', s.best], ['Hearts lost', s.hurt], ['Time', `${mm}:${ss}`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  const last = r.idx >= LEVELS.length - 1;
+  $('resStats').innerHTML = [['Accuracy', s.acc + '%'], [modern ? 'Enemies down' : 'Robots scrapped', s.kills], ['Best streak', s.best], ['Hearts lost', s.hurt], ['Time', `${mm}:${ss}`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const last = stageNo(r.idx) >= mine - 1;
   $('btnNext').hidden = !r.won || last;
   $('btnAgain').textContent = r.won ? 'Play again' : 'Try again';
   $('btnAgain').classList.toggle('primary', !r.won || last);
@@ -80,6 +88,9 @@ UI.showResult = (r) => {
 // ---------- settings ----------
 function syncSettings() {
   const s = save.settings;
+  const glide = s.aimMode === 'glide';
+  $('rowRange').hidden = glide; $('rowSens').hidden = !glide;
+  $('setRange').value = TUNE.stickRange; $('setRangeVal').textContent = Math.round(TUNE.stickRange) + ' px';
   $('setSens').value = s.sens; $('setSound').checked = s.sound; $('setMusic').checked = s.music; $('setLefty').checked = s.lefty;
   for (const b of $('setAssist').children) b.classList.toggle('on', +b.dataset.v === s.assist);
   for (const b of $('setAimMode').children) b.classList.toggle('on', b.dataset.v === (s.aimMode === 'glide' ? 'glide' : 'pos'));
@@ -91,9 +102,9 @@ function applySettings() {
 
 // ---------- model slots ----------
 function renderModels() {
-  $('modelList').innerHTML = SLOTS.map((s) => {
+  $('modelList').innerHTML = SET_ORDER.map((set) => `<h3 class="slot-head">${SETS[set].label}</h3>` + SLOTS.filter((s) => (s.set || 'west') === set).map((s) => {
     const c = customInfo(s.id);
-    const state = !c ? 'Built-in stand-in' : c.source === 'shipped' ? 'Tripo model' : `Your file: ${c.name.replace(/[<>&]/g, '')}`;
+    const state = !c ? (modelsReady[set] ? 'Built-in stand-in' : 'Loading…') : c.source === 'shipped' ? 'Tripo model' : `Your file: ${c.name.replace(/[<>&]/g, '')}`;
     return `<div class="slot" data-slot="${s.id}">
       <h3>${s.label}</h3>
       <div class="acts"><button class="btn" data-act="load">Load GLB</button><button class="btn" data-act="prompt">Prompt</button>${c ? '<button class="btn" data-act="turn">Turn</button>' : ''}${c && c.source !== 'shipped' ? '<button class="btn" data-act="reset">Remove</button>' : ''}</div>
@@ -101,8 +112,11 @@ function renderModels() {
       <div class="state${c && c.source === 'shipped' ? ' tripo' : ''}">${state}</div>
       <textarea readonly hidden aria-label="Tripo prompt for ${s.label}">${s.prompt}</textarea>
     </div>`;
-  }).join('');
+  }).join('')).join('');
+  // Opening this screen fetches both campaigns' models, so every slot can show what it holds.
+  for (const set of SET_ORDER) if (!modelsReady[set]) loadSet(set).then(() => { modelsReady[set] = true; if (UI.sheet === 'models') renderModels(); });
 }
+const modelsReady = {};
 
 async function modelAction(slot, act, node) {
   const s = SLOTS.find((o) => o.id === slot);
@@ -170,9 +184,10 @@ export function initUI() {
     const b = e.target.closest('.wanted');
     if (!b) return;
     Audio.unlock();
-    if (b.classList.contains('locked')) { toast(`Clear stage ${b.dataset.i} to unlock this one.`); return; }
+    if (b.classList.contains('locked')) { toast(`Clear stage ${b.dataset.n} to unlock this one.`); return; }
     sfx.ui(); UI.on.play(+b.dataset.i);
   });
+  $('setTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-set]'); if (!b) return; Audio.unlock(); sfx.ui(); UI.set = b.dataset.set; renderStages(); });
   $('modelList').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-act]');
     if (btn) modelAction(btn.closest('.slot').dataset.slot, btn.dataset.act, btn.closest('.slot'));
@@ -180,6 +195,7 @@ export function initUI() {
   $('fileGlb').addEventListener('change', onFile);
 
   $('setSens').addEventListener('input', (e) => { save.settings.sens = +e.target.value; applySettings(); });
+  $('setRange').addEventListener('input', (e) => { TUNE.stickRange = +e.target.value; $('setRangeVal').textContent = Math.round(TUNE.stickRange) + ' px'; saveTune(); });
   $('setAssist').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; save.settings.assist = +b.dataset.v; applySettings(); syncSettings(); });
   $('setAimMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; save.settings.aimMode = b.dataset.v; applySettings(); syncSettings(); });
   $('setSound').addEventListener('change', (e) => { save.settings.sound = e.target.checked; applySettings(); if (e.target.checked) sfx.ui(); });
@@ -188,9 +204,3 @@ export function initUI() {
   document.body.classList.toggle('lefty', !!save.settings.lefty);
 }
 
-// Label on the Play button while the models are still arriving.
-UI.loading = (done, total) => {
-  const b = $('btnPlay');
-  if (done >= total) { b.textContent = 'Play'; b.disabled = false; } else { b.textContent = `Loading ${done}/${total}`; b.disabled = true; }
-};
-export { shipped };

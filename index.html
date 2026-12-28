@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rivet Gulch</title>
-<meta name="claude:search" content="Rivet Gulch is an arcade rail shooter played in first person on a phone. You walk automatically through a wild west town, a mine and a canyon, aim with a joystick on the left and press a fire button on the right to shoot outlaw robots across six stages with two bosses. It is a 3D light-gun style game with a sunset western look, also called an on-rails shooter or shooting gallery.">
+<meta name="claude:search" content="Rivet Gulch is an arcade rail shooter played in first person on a phone. You walk automatically, aim with a joystick on the left and press a fire button on the right. Two campaigns of six stages each: outlaw robots in a wild west town, mine and canyon, and masked mercenaries in a modern port, city and subway, with four bosses. It is a 3D light-gun style game, also called an on-rails shooter or shooting gallery, and has a developer settings panel for tuning.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -45,9 +45,9 @@
 <!-- Title -->
 <section id="title" class="screen show">
   <div class="title-card">
-    <p class="eyebrow">Arcade rail shooter · 6 stages</p>
+    <p class="eyebrow">Arcade rail shooter · 2 campaigns · 12 stages</p>
     <h1 class="logo"><span>Rivet</span><span>Gulch</span></h1>
-    <p class="tagline">The tin gangs own the town. You have six shots and a long walk.</p>
+    <p class="tagline">Outlaw robots in the west, a mercenary cell in the harbor. Walk the line and clear them out.</p>
     <div class="menu">
       <button id="btnPlay" class="btn primary">Play</button>
       <button id="btnModels" class="btn">Models</button>
@@ -61,7 +61,8 @@
 <section id="stages" class="screen">
   <header class="bar">
     <button id="btnBackTitle" class="btn small">Back</button>
-    <h2>Pick a bounty</h2>
+    <h2 id="stagesTitle">Pick a bounty</h2>
+    <div id="setTabs" class="seg" aria-label="Campaign"></div>
     <div id="totalStars" class="stars-total"></div>
   </header>
   <div id="posterRow" class="posters"></div>
@@ -97,7 +98,8 @@
       <div class="set"><span>Stick aiming</span>
         <div class="seg" id="setAimMode"><button data-v="pos">Position</button><button data-v="glide">Glide</button></div>
       </div>
-      <label class="set" for="setSens"><span>Aim sensitivity</span><input id="setSens" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
+      <label class="set" for="setRange" id="rowRange"><span>Aim boundary<output id="setRangeVal">120 px</output></span><input id="setRange" type="range" min="50" max="280" step="2" value="120"></label>
+      <label class="set" for="setSens" id="rowSens" hidden><span>Aim speed</span><input id="setSens" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
       <div class="set"><span>Aim assist</span>
         <div class="seg" id="setAssist"><button data-v="0">Off</button><button data-v="1">Normal</button><button data-v="2">Strong</button></div>
       </div>
@@ -116,6 +118,17 @@
     <p class="fine">Every robot, gun and prop is a slot. Load a GLB file to replace one on this device. Copy the prompt to make a new one in Tripo.</p>
     <div id="modelList" class="modellist"></div>
     <input id="fileGlb" type="file" accept=".glb,model/gltf-binary" hidden>
+  </div>
+</section>
+
+<!-- Developer settings: for tuning the game, not for players -->
+<button id="btnDev" class="devbtn" aria-label="Developer settings">DEV</button>
+<section id="dev" class="sheet">
+  <div class="sheet-card wide dev-card">
+    <header class="bar"><h2>Developer settings</h2><button id="devClose" class="btn small">Close</button></header>
+    <div id="devTabs" class="seg tabs" aria-label="Sections"></div>
+    <div id="devBody" class="devbody"></div>
+    <p id="devNote" class="fine"></p>
   </div>
 </section>
 

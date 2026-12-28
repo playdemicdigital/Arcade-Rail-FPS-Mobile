@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Batch, TEX, makeTextures } from './build.js';
 import { THEMES, CFG } from './config.js';
+import { TUNE } from './tune.js';
 import { rng, clamp, lerp, smooth, pick } from './util.js';
 
 const V = THREE.Vector3;
@@ -29,6 +30,7 @@ export function initWorld(canvas) {
   W.mats.plain = new THREE.MeshLambertMaterial({ vertexColors: true });
   W.mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   W.mats.sign = new THREE.MeshLambertMaterial({ map: TEX.signs });
+  W.mats.bldg = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.windows, emissive: 0xffffff, emissiveMap: TEX.windowsLit, emissiveIntensity: 1 });
   W.mats.ground = new THREE.MeshLambertMaterial({ map: TEX.dirt });
   W.mats.far = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   W.mats.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
@@ -52,7 +54,9 @@ export function resizeWorld() {
   const aspect = w / Math.max(1, h);
   W.camera.aspect = aspect;
   // Keep about 78 degrees side to side, within sane limits for very wide or very tall screens.
-  W.camera.fov = clamp((2 * Math.atan(Math.tan((78 * PI) / 360) / aspect) * 180) / PI, 50, 92);
+  // baseFov is the resting view; the player's aim zoom narrows it for a moment.
+  W.baseFov = clamp(clamp((2 * Math.atan(Math.tan((78 * PI) / 360) / aspect) * 180) / PI, 50, 92) * TUNE.fov, 25, 120);
+  W.camera.fov = W.baseFov;
   W.camera.updateProjectionMatrix();
   W.portrait = aspect < 1;
 }
@@ -125,8 +129,8 @@ W.rayWorld = (o, d) => {
 };
 
 // ---------- props ----------
-let B = null;       // { w: wood, p: plain, g: glow, s: signs }
-const frameAll = (x, y, z, ry) => { B.w.frame(x, y, z, ry); B.p.frame(x, y, z, ry); B.g.frame(x, y, z, ry); B.s.frame(x, y, z, ry); };
+let B = null;       // { w: wood, p: plain, g: glow, s: signs, b: office blocks }
+const frameAll = (x, y, z, ry) => { B.w.frame(x, y, z, ry); B.p.frame(x, y, z, ry); B.g.frame(x, y, z, ry); B.s.frame(x, y, z, ry); B.b.frame(x, y, z, ry); };
 const WOOD = ['#9a6a40', '#86582f', '#a97a4c', '#7a5230'];
 const PAINT = ['#b4473a', '#c9a24a', '#7f9a7a', '#d9c9a0', '#6a86a0', '#a0623a', '#8a5a80', '#c97a4a'];
 
@@ -153,6 +157,7 @@ function lampPost(x, z, lit, glows) {
 
 // Things robots hide behind. Built facing the player, around (0, 0, 0) of the current frame.
 function coverProp(kind, tall, R, x, z, ry, th) {
+  if (kind === 'port' || kind === 'city' || kind === 'indoor') return coverModern(kind, tall, R, x, z, ry, th);
   frameAll(x, 0, z, ry);
   if (kind === 'town') {
     const t = (R() * 3) | 0;
@@ -196,8 +201,16 @@ function coverProp(kind, tall, R, x, z, ry, th) {
 }
 
 // A raised deck for sharpshooters.
-function perchProp(x, z, ry, h) {
+function perchProp(x, z, ry, h, modern) {
   frameAll(x, 0, z, ry);
+  if (modern) {           // steel scaffold with a sandbag wall
+    B.p.add('box', 2.6, 0.1, 1.8, 0, h - 0.05, 0, '#7a8088');
+    for (const px of [-1.2, 1.2]) for (const pz of [-0.8, 0.8]) B.p.add('box', 0.1, h, 0.1, px, h / 2, pz, '#565c64');
+    B.p.add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: 0.5 }).add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: -0.5 });
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) B.p.add('box', 0.66, 0.27, 0.36, -0.98 + c * 0.66 + (r % 2 ? 0.16 : 0), h + 0.14 + r * 0.27, 0.82, r % 2 ? '#b3a27a' : '#a8976f');
+    addCol(x, h + 0.4, z, 1.3, 0.45, 0.95, ry);
+    return;
+  }
   B.w.add('box', 2.6, 0.14, 1.8, 0, h - 0.07, 0, '#8a6038');
   for (const px of [-1.2, 1.2]) for (const pz of [-0.8, 0.8]) B.w.add('box', 0.14, h, 0.14, px, h / 2, pz, '#5a4030');
   B.w.add('box', 2.9, 0.1, 0.1, 0, h * 0.5, 0.8, '#5a4030', { rz: 0.5 });
@@ -367,6 +380,217 @@ function genCanyon(L, R, th, glows) {
   }
 }
 
+// ---------- Harbor City scenery: port, city and indoor ----------
+const CONT = ['#a8432f', '#2f5f8a', '#3f7a4a', '#c8792a', '#8a8f96', '#b33a3a', '#2a6a70', '#d0c8b0'];
+const CARS = ['#b03a34', '#2f5f8a', '#d8d4c8', '#2a2c30', '#7a8088', '#3f7a4a', '#c8a02a'];
+const CONC = '#b4b1a8';
+
+// A shipping container. Its long side runs along the frame's X.
+function container(R, x, y, z, ry, col) {
+  frameAll(x, y, z, ry);
+  B.w.add('box', 6.06, 2.59, 2.44, 0, 1.295, 0, col || pick(CONT, R), { tex: 3.4, shade: 0.82 + R() * 0.28 });
+  B.p.add('box', 0.1, 2.3, 0.08, 3.04, 1.3, 0.55, '#2a2c30').add('box', 0.1, 2.3, 0.08, 3.04, 1.3, -0.55, '#2a2c30');
+}
+// A parked car in the current frame, long side along X.
+function carParts(R, col) {
+  B.p.add('box', 4.2, 0.62, 1.8, 0, 0.64, 0, col).add('box', 2.2, 0.56, 1.6, -0.2, 1.22, 0, col, { shade: 0.9 });
+  B.p.add('box', 2.26, 0.36, 1.64, -0.2, 1.2, 0, '#1a222e');
+  for (const wx of [-1.3, 1.3]) for (const wz of [-0.86, 0.86]) B.p.add('cyl', 0.68, 0.22, 0.68, wx, 0.34, wz, '#1b1c20', { rx: H, seg: 10 });
+  B.g.add('box', 0.06, 0.14, 0.34, 2.11, 0.72, 0.6, '#fff2c0').add('box', 0.06, 0.14, 0.34, 2.11, 0.72, -0.6, '#fff2c0');
+  B.g.add('box', 0.06, 0.12, 0.3, -2.11, 0.74, 0.62, '#c8302a').add('box', 0.06, 0.12, 0.3, -2.11, 0.74, -0.62, '#c8302a');
+}
+function jersey(x, z, col) {
+  B.p.add('box', 2.0, 0.34, 0.62, x, 0.17, z, col || CONC, { shade: 0.92 }).add('box', 2.0, 0.6, 0.3, x, 0.62, z, col || CONC);
+  B.p.add('box', 2.0, 0.12, 0.32, x, 0.5, z, '#d8b84a');
+}
+function drum(R, x, y, z, col) {
+  B.p.add('cyl', 0.6, 0.9, 0.6, x, y + 0.45, z, col || pick(['#2f5f8a', '#b03a34', '#3f7a4a', '#5a5f66'], R), { seg: 9 });
+  B.p.add('cyl', 0.63, 0.04, 0.63, x, y + 0.3, z, '#2a2c30', { seg: 9 }).add('cyl', 0.63, 0.04, 0.63, x, y + 0.62, z, '#2a2c30', { seg: 9 });
+}
+function cases(R, x, z, w, h, d, y0) { B.p.add('box', w, h, d, x, (y0 || 0) + h / 2, z, pick(['#4c5a3a', '#5a6248', '#3a3f46', '#6a5a3a', '#b08a5a'], R), { ry: R() * 0.2, shade: 0.9 + R() * 0.2 }); }
+
+function coverModern(kind, tall, R, x, z, ry, th) {
+  frameAll(x, 0, z, ry);
+  const t = (R() * 3) | 0;
+  if (tall) {
+    if (kind === 'city') {
+      if (t === 0) { B.p.add('box', 2.0, 2.4, 0.45, 0, 1.2, 0, CONC).add('box', 2.1, 0.5, 0.9, 0, 0.25, 0, '#a5a29a').add('box', 1.2, 0.22, 0.47, 0.1, 1.55, 0, '#c8442a'); }
+      else if (t === 1) { B.p.add('box', 2.0, 2.3, 1.3, 0, 1.15, 0, '#3f6f8f').add('box', 2.3, 0.14, 1.7, 0, 2.38, 0.1, '#2a3038').add('box', 1.5, 0.8, 0.06, 0, 1.5, 0.66, '#1a2029'); B.g.add('box', 1.5, 0.22, 0.06, 0, 2.08, 0.67, '#ffd35a'); }
+      else { B.p.add('cyl', 1.3, 2.6, 1.3, -0.25, 1.3, 0, '#c9c2a8', { seg: 10 }).add('cone', 1.5, 0.4, 1.5, -0.25, 2.8, 0, '#3a3f46', { seg: 10 }).add('box', 0.62, 1.0, 0.62, 0.8, 0.5, 0.1, '#2f5f3f'); }
+    } else if (kind === 'port') {
+      if (t === 0) { for (const dx of [-0.42, 0.42]) { drum(R, dx, 0, 0); drum(R, dx, 0.92, 0); } drum(R, 1.1, 0, 0.1); }
+      else if (t === 1) { B.w.add('cyl', 2.1, 1.0, 2.1, 0, 1.05, 0, '#a07a4a', { rx: H, seg: 12 }); B.p.add('cyl', 0.8, 1.2, 0.8, 0, 1.05, 0, '#3a3f46', { rx: H, seg: 8 }); }
+      else { cases(R, 0, 0, 2.0, 0.8, 1.1); cases(R, 0.05, 0, 1.8, 0.75, 1.0, 0.8); cases(R, -0.1, 0, 1.5, 0.7, 0.95, 1.55); }
+    } else {
+      if (t === 0) {         // shelving rack
+        for (const px of [-0.95, 0.95]) B.p.add('box', 0.08, 2.4, 0.8, px, 1.2, 0, '#c8642a');
+        for (const sy of [0.12, 0.92, 1.72]) { B.p.add('box', 1.9, 0.06, 0.8, 0, sy, 0, '#5a5f66'); cases(R, -0.45, 0, 0.8, 0.55, 0.7, sy + 0.03); cases(R, 0.45, 0, 0.75, 0.62, 0.7, sy + 0.03); }
+      } else if (t === 1) { B.p.add('box', 0.95, 1.95, 0.75, -0.5, 0.98, 0, th.style === 'metro' ? '#b03a34' : '#8a8f96').add('box', 0.95, 1.95, 0.75, 0.5, 0.98, 0, th.style === 'metro' ? '#2f5f8a' : '#70757d'); B.g.add('box', 0.6, 0.8, 0.04, -0.5, 1.3, 0.38, '#cfe6ff').add('box', 0.6, 0.8, 0.04, 0.5, 1.3, 0.38, '#ffe6b0'); }
+      else { cases(R, -0.45, 0, 1.1, 1.1, 1.0); cases(R, 0.62, 0, 1.0, 1.0, 1.0); cases(R, 0.05, 0, 1.0, 1.0, 0.95, 1.1); }
+    }
+    addCol(x, 1.15, z, 1.0, 1.2, 0.6, ry);
+  } else {
+    let wide = false;
+    if (kind === 'city' || (kind === 'indoor' && th.style === 'garage')) {
+      if (t === 0) { carParts(R, pick(CARS, R)); wide = true; }
+      else if (t === 1) { jersey(0, 0); B.p.add('cone', 0.34, 0.6, 0.34, 1.25, 0.3, 0.2, '#e0662a', { seg: 8 }); }
+      else { B.p.add('box', 1.9, 1.0, 1.0, 0, 0.62, 0, '#2f5f3f').add('box', 2.0, 0.1, 1.1, 0, 1.17, 0, '#24482f', { rx: 0.06 }); for (const wx of [-0.8, 0.8]) B.p.add('cyl', 0.2, 0.1, 0.2, wx, 0.1, 0.45, '#1b1c20', { rx: H }); }
+    } else if (kind === 'port') {
+      if (t === 0) jersey(0, 0);
+      else if (t === 1) { B.w.add('box', 1.3, 0.14, 1.1, -0.3, 0.07, 0, '#9a7a4a'); cases(R, -0.3, 0, 1.15, 0.95, 0.95, 0.14); drum(R, 0.78, 0, 0.05); }
+      else { for (const dx of [-0.66, 0, 0.66]) drum(R, dx, 0, 0); B.p.add('box', 2.0, 0.16, 0.7, 0, 0.98, 0, '#9a7a4a'); }
+    } else {
+      if (t === 0) { B.p.add('box', 2.0, 0.1, 0.5, 0, 0.48, 0, '#5a6a7a').add('box', 2.0, 0.6, 0.08, 0, 0.82, -0.22, '#5a6a7a'); for (const px of [-0.85, 0.85]) B.p.add('box', 0.1, 0.48, 0.44, px, 0.24, 0, '#3a3f46'); B.p.add('cyl', 0.5, 0.95, 0.5, 1.35, 0.48, 0, '#3a3f46'); }
+      else if (t === 1) jersey(0, 0, '#d8662a');
+      else { cases(R, -0.45, 0, 1.1, 1.1, 1.0); cases(R, 0.6, 0.05, 0.95, 0.9, 0.9); }
+    }
+    addCol(x, wide ? 0.7 : 0.55, z, wide ? 2.05 : 1.0, wide ? 0.72 : 0.58, wide ? 0.9 : 0.5, ry);
+  }
+}
+
+function genPort(L, R, th, glows) {
+  L.wallHalf = () => 11.5;
+  for (const side of [-1, 1]) {
+    let s = -24;
+    while (s < L.end + 44) {
+      const gap = R() < 0.18 ? 2.5 + R() * 3 : 0.25, ry = W.ryAt(s + 3);
+      const p = W.at(s + 3.03, side * (12.7 + R() * 1.1), 0, _a), n = 1 + ((R() * 3) | 0);
+      for (let k = 0; k < n; k++) container(R, p.x, k * 2.59, p.z, ry + (R() - 0.5) * 0.04);
+      addCol(p.x, n * 1.3, p.z, 3.03, n * 1.3, 1.22, ry);
+      const q = W.at(s + 3.03 + R() * 2, side * (15.7 + R() * 1.2), 0, _b), m = 2 + ((R() * 3) | 0);
+      for (let k = 0; k < m; k++) container(R, q.x, k * 2.59, q.z, ry);
+      if (R() < 0.55) { const r3 = W.at(s + 3.03, side * (18.9 + R()), 0, _b), m3 = 3 + ((R() * 3) | 0); for (let k = 0; k < m3; k++) container(R, r3.x, k * 2.59, r3.z, ry); }
+      s += 6.06 + gap;
+    }
+  }
+  for (let s = -6; s < L.end + 28; s += 5 + R() * 7) {          // yard clutter along the stacks
+    const side = R() < 0.5 ? -1 : 1, p = W.at(s, side * (8.6 + R() * 1.8), 0, _a);
+    frameAll(p.x, 0, p.z, W.ryAt(s) + (R() - 0.5) * 0.5);
+    const t = R();
+    if (t < 0.35) { drum(R, 0, 0, 0); drum(R, 0.7, 0, 0.2); if (R() < 0.5) drum(R, 0.3, 0, 0.75); }
+    else if (t < 0.65) { B.w.add('box', 1.3, 0.14, 1.1, 0, 0.07, 0, '#9a7a4a'); cases(R, 0, 0, 1.15, 0.9, 0.95, 0.14); }
+    else if (t < 0.85) jersey(0, 0);
+    else {                 // forklift
+      B.p.add('box', 1.2, 0.9, 2.0, 0, 0.75, 0, '#d8a02a').add('box', 1.1, 1.1, 0.1, 0, 1.7, -0.5, '#2a2c30').add('box', 1.1, 0.08, 1.2, 0, 2.25, 0, '#2a2c30');
+      B.p.add('box', 0.1, 2.3, 0.1, -0.4, 1.15, 1.05, '#3a3f46').add('box', 0.1, 2.3, 0.1, 0.4, 1.15, 1.05, '#3a3f46').add('box', 0.12, 0.06, 1.1, -0.3, 0.2, 1.6, '#3a3f46').add('box', 0.12, 0.06, 1.1, 0.3, 0.2, 1.6, '#3a3f46');
+      for (const wz of [-0.6, 0.65]) for (const wx of [-0.62, 0.62]) B.p.add('cyl', 0.6, 0.2, 0.6, wx, 0.3, wz, '#1b1c20', { rz: H, seg: 8 });
+    }
+  }
+  for (let s = 4, k = 0; s < L.end + 24; s += 26, k++) {        // flood lights
+    const side = k % 2 ? 1 : -1, p = W.at(s, side * 10.6, 0, _a);
+    frameAll(p.x, 0, p.z, W.ryAt(s));
+    B.p.add('cyl', 0.24, 10, 0.24, 0, 5, 0, '#565c64', { seg: 6 }).add('box', 0.5, 0.3, 1.4, 0, 10.1, 0, '#2a2c30');
+    B.g.add('box', 0.4, 0.1, 1.2, 0, 9.92, 0, th.lit ? '#fff2c8' : '#8a8a80');
+    if (th.lit) glows.push(p.x, 9.8, p.z, 1, 0.9, 0.68);
+  }
+  for (let s = -10; s < L.end + 26; s += 4) for (const lat of [-3.4, 3.4]) {      // painted lane dashes
+    const p = W.at(s, lat, 0, _a);
+    frameAll(p.x, 0, p.z, W.ryAt(s));
+    B.p.add('box', 1.8, 0.02, 0.16, 0, 0.012, 0, '#d8b84a');
+  }
+  for (let i = 0; i < 4; i++) {                                 // gantry cranes far off
+    const sc = 10 + R() * L.end, p = W.at(sc, (i % 2 ? 1 : -1) * (40 + R() * 30), 0, _a), c = pick(['#c8572a', '#2f6f8f', '#c8a02a'], R);
+    frameAll(p.x, 0, p.z, W.ryAt(sc) + H);
+    for (const px of [-9, 9]) for (const pz of [-6, 6]) B.p.add('box', 1.2, 34, 1.2, px, 17, pz, c);
+    B.p.add('box', 42, 2.4, 3, 5, 35, 0, c).add('box', 3, 3, 3, 2, 32.5, 0, '#2a2c30').add('box', 20, 1.2, 14, 0, 22, 0, c, { shade: 0.8 });
+  }
+}
+
+function genCity(L, R, th, glows) {
+  const half = 10;
+  L.wallHalf = () => half;
+  const TINT = ['#9aa0aa', '#7d8794', '#a89c8c', '#6c7480', '#b0aaa0', '#8a7f8f'];
+  for (const side of [-1, 1]) {
+    let s = -28;
+    while (s < L.end + 44) {
+      const w = 12 + R() * 10, depth = 12 + R() * 6, h = 13 + R() * 26, gap = R() < 0.15 ? 4 + R() * 2 : 0.3;
+      const sc = s + w / 2, ry0 = W.ryAt(sc), ry = side < 0 ? ry0 : ry0 + PI, fz = depth / 2;
+      const p = W.at(sc, side * (half + depth / 2), 0, _a);
+      frameAll(p.x, 0, p.z, ry);
+      B.b.add('box', w, h, depth, 0, h / 2, 0, pick(TINT, R), { tex: 24, shade: 0.8 + R() * 0.35 });
+      B.p.add('box', w - 0.6, 3.1, 0.3, 0, 1.6, fz + 0.05, '#1a2029').add('box', w, 0.3, 0.5, 0, 3.3, fz + 0.1, '#3a3f46');
+      if (R() < 0.7) B.p.add('box', w * 0.55, 0.16, 1.5, (R() - 0.5) * w * 0.3, 3.0, fz + 0.75, pick(['#b33a3a', '#2f6f8f', '#3f7a4a', '#c8a02a'], R), { rx: 0.2 });
+      if (th.lit && R() < 0.7) B.g.add('box', w * (0.25 + R() * 0.3), 0.6, 0.12, (R() - 0.5) * w * 0.3, 3.95, fz + 0.14, pick(['#ff5a6a', '#5ad0ff', '#ffd35a', '#8aff9a', '#ff9a3a'], R));
+      if (th.lit && R() < 0.5) B.g.add('box', 2.2, 2.0, 0.08, (R() - 0.5) * (w - 3), 1.7, fz + 0.22, '#ffe2a8', { shade: 0.6 });
+      if (R() < 0.6) B.p.add('box', 2.4, 1.6, 2.4, (R() - 0.5) * (w - 3), h + 0.8, (R() - 0.5) * (depth - 3), '#5a5f66');
+      addCol(p.x, h / 2, p.z, w / 2, h / 2, depth / 2, ry);
+      s += w + gap;
+    }
+    for (let s2 = -24; s2 < L.end + 38; s2 += 2) {               // pavement
+      const p = W.at(s2 + 1, side * (half - 1.1), 0, _a);
+      frameAll(p.x, 0, p.z, W.ryAt(s2 + 1));
+      B.p.add('box', 2.06, 0.16, 2.2, 0, 0.08, 0, '#8d8f94', { shade: 0.9 + R() * 0.14 });
+    }
+    for (let s2 = -8; s2 < L.end + 28; s2 += 7 + R() * 9) {      // parked cars
+      const ry = W.ryAt(s2) + (side > 0 ? PI : 0), p = W.at(s2, side * (half - 3.25), 0, _a);
+      frameAll(p.x, 0, p.z, ry);
+      carParts(R, pick(CARS, R));
+      addCol(p.x, 0.7, p.z, 2.1, 0.72, 0.9, ry);
+    }
+  }
+  for (let s = -10; s < L.end + 26; s += 4) { const p = W.at(s, 0, 0, _a); frameAll(p.x, 0, p.z, W.ryAt(s)); B.p.add('box', 1.8, 0.02, 0.14, 0, 0.012, 0, '#d8d2b0'); }
+  for (let s = 2, k = 0; s < L.end + 28; s += 15, k++) {        // street lamps
+    const side = k % 2 ? 1 : -1, p = W.at(s, side * (half - 2.05), 0, _a), ry = W.ryAt(s);
+    frameAll(p.x, 0, p.z, ry);
+    B.p.add('cyl', 0.16, 6.4, 0.16, 0, 3.2, 0, '#3a3f46', { seg: 6 }).add('box', 0.1, 0.1, 1.5, 0, 6.35, -side * 0.7, '#3a3f46');
+    B.g.add('box', 0.3, 0.1, 0.5, 0, 6.25, -side * 1.3, th.lit ? '#ffe2a8' : '#8a8a80');
+    if (th.lit) { const q = W.at(s, side * (half - 3.35), 6.15, _b); glows.push(q.x, q.y, q.z, 1, 0.78, 0.45); }
+  }
+}
+
+function genIndoor(L, R, th, glows) {
+  const stops = L.stops, metro = th.style === 'metro', H0 = 5.4;
+  L.wallHalf = (s) => { let k = 0; for (const st of stops) k = Math.max(k, smooth((s - (st.s - 6)) / 5) * (1 - smooth((s - (st.s + 24)) / 5))); return 6.2 + 5.3 * k; };
+  for (let s = -18; s < L.end + 32; s += 3) {                   // walls and ceiling, a slab at a time
+    const wh = L.wallHalf(s + 1.5), p = W.at(s + 1.5, 0, 0, _a), ry = W.ryAt(s + 1.5);
+    frameAll(p.x, 0, p.z, ry);
+    for (const side of [-1, 1]) {
+      B.p.add('box', 3.25, H0, 0.7, 0, H0 / 2, side * (wh + 0.35), pick(th.wall, R), { shade: 0.88 + R() * 0.2 });
+      B.p.add('box', 3.25, 0.3, 0.74, 0, 1.3, side * (wh + 0.34), th.stripe);
+      if (metro) B.p.add('box', 3.25, 0.9, 0.74, 0, 0.45, side * (wh + 0.34), '#3a4654');
+      addCol(...W.at(s + 1.5, side * (wh + 0.35), H0 / 2, _b).toArray(), 1.65, H0 / 2, 0.4, ry);
+    }
+    B.p.add('box', 3.25, 0.5, wh * 2 + 2, 0, H0 + 0.25, 0, '#4a4d52', { shade: 0.75 + R() * 0.2 });
+  }
+  for (let s = -12, k = 0; s < L.end + 28; s += 6, k++) {       // beams, pillars, strip lights and pipes
+    const wh = L.wallHalf(s), p = W.at(s, 0, 0, _a), ry = W.ryAt(s);
+    frameAll(p.x, 0, p.z, ry);
+    B.p.add('box', 0.5, 0.45, wh * 2, 0, H0 - 0.22, 0, '#5a5d62');
+    for (const side of [-1, 1]) B.p.add('box', 0.6, H0, 0.6, 0, H0 / 2, side * (wh - 0.3), '#8a8d92').add('box', 0.64, 0.9, 0.64, 0, 0.45, side * (wh - 0.3), th.stripe);
+    const lz = (k % 2 ? 1 : -1) * Math.min(2.6, wh * 0.4), q = W.at(s, lz, H0 - 0.6, _b);
+    B.g.add('box', 0.22, 0.1, 2.4, 0, H0 - 0.5, lz, '#f2f6ff');
+    glows.push(q.x, q.y, q.z, 0.72, 0.8, 1.0);
+    B.p.add('cyl', 0.2, 6.1, 0.2, 3, H0 - 0.8, -(wh - 1.0), metro ? '#5a6a7a' : '#8a4a3a', { rz: H, seg: 6 });
+  }
+  if (metro) {
+    for (let s = -14; s < L.end + 28; s += 1) {                 // track down the middle, platform edges either side
+      const p = W.at(s, 0, 0, _a), ry = W.ryAt(s);
+      frameAll(p.x, 0, p.z, ry);
+      B.p.add('box', 0.26, 0.08, 2.0, 0, 0.04, 0, '#8a8780').add('box', 1.02, 0.1, 0.08, 0, 0.13, 0.72, '#9aa0a6').add('box', 1.02, 0.1, 0.08, 0, 0.13, -0.72, '#9aa0a6');
+      B.p.add('box', 1.02, 0.02, 0.22, 0, 0.012, 2.4, '#e0c02a').add('box', 1.02, 0.02, 0.22, 0, 0.012, -2.4, '#e0c02a');
+    }
+    stops.forEach((st, i) => {                                  // a parked train in some stations
+      if (R() < 0.35) return;
+      const side = i % 2 ? 1 : -1, sc = st.s + 15, p = W.at(sc, side * (L.wallHalf(sc) - 1.9), 0, _a), ry = W.ryAt(sc);
+      frameAll(p.x, 0, p.z, ry);
+      B.p.add('box', 14, 2.9, 2.7, 0, 2.0, 0, '#c9ced3').add('box', 14.05, 0.9, 2.74, 0, 2.4, 0, '#1a222e').add('box', 14.05, 0.3, 2.74, 0, 1.2, 0, th.stripe).add('box', 14, 0.5, 2.3, 0, 0.35, 0, '#2a2c30');
+      addCol(p.x, 1.9, p.z, 7, 1.9, 1.4, ry);
+    });
+  } else {
+    for (let s = -10; s < L.end + 26; s += 2.7) {               // parking bays where the hall is wide enough
+      const wh = L.wallHalf(s);
+      if (wh < 9.5) continue;
+      for (const side of [-1, 1]) {
+        const p = W.at(s, side * (wh - 2.3), 0, _a), ry = W.ryAt(s);
+        frameAll(p.x, 0, p.z, ry);
+        B.p.add('box', 0.12, 0.02, 4.2, 1.35, 0.012, 0, '#e8e6dc');
+        if (R() < 0.3) { frameAll(p.x, 0, p.z, ry + H); carParts(R, pick(CARS, R)); addCol(p.x, 0.7, p.z, 2.1, 0.72, 0.9, ry + H); }
+      }
+    }
+    for (let s = -10; s < L.end + 26; s += 4) { const p = W.at(s, 0, 0, _a); frameAll(p.x, 0, p.z, W.ryAt(s)); B.p.add('box', 1.8, 0.02, 0.14, 0, 0.012, 0, '#e0b02a'); }
+  }
+}
+
 // ---------- sky ----------
 function buildSky(th, g) {
   const geo = new THREE.SphereGeometry(700, 20, 12);
@@ -390,8 +614,9 @@ function buildSky(th, g) {
   }
   if (th.mesa) {
     const R = rng(99), b = new Batch();
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * PI * 2 + R() * 0.2, r = 430 + R() * 90, w = 50 + R() * 110, h = 24 + R() * 60;
+    for (let i = 0; i < (th.towers ? 46 : 22); i++) {
+      const n = th.towers ? 46 : 22, a = (i / n) * PI * 2 + R() * 0.2, r = 430 + R() * 90;
+      const w = th.towers ? 18 + R() * 34 : 50 + R() * 110, h = th.towers ? 30 + R() * R() * 170 : 24 + R() * 60;
       b.add('box', w, h, 40, Math.cos(a) * r, h / 2 - 4, Math.sin(a) * r, th.mesa, { ry: -a + H, shade: 0.85 + R() * 0.3 });
       if (R() < 0.6) b.add('box', w * 0.4, h * 0.5, 30, Math.cos(a + 0.05) * r, h * 1.1, Math.sin(a + 0.05) * r, th.mesa, { ry: -a + H, shade: 0.85 });
     }
@@ -426,7 +651,9 @@ export function buildLevel(def) {
   const lastS = CFG.firstStop + (n - 1) * CFG.stopGap;
   buildRail(def.turns, lastS + 4);
   const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind });
-  B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch() };
+  B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch() };
+  const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor';
+  W.mats.bldg.emissiveIntensity = th.stars ? 1 : 0.55;
   const glows = [];
 
   // Lights and air.
@@ -437,15 +664,15 @@ export function buildLevel(def) {
   W.renderer.setClearColor(th.fog[0]);
 
   // Fight layouts: where robots hide, perch and where the supplies sit.
-  const maxLat = th.kind === 'town' ? 5.4 : th.kind === 'mine' ? 6.4 : 7.2;
-  const perchLat = th.kind === 'town' ? 7.25 : th.kind === 'mine' ? 8.3 : 8.6;
-  const perchH = th.kind === 'town' ? 3.15 : th.kind === 'mine' ? 2.3 : 3.3;
+  const K = { town: [5.4, 7.25, 3.15], mine: [6.4, 8.3, 2.3], canyon: [7.2, 8.6, 3.3], port: [7.0, 8.9, 3.2], city: [4.9, 8.75, 3.2], indoor: [6.2, 8.6, 2.2] }[th.kind];
+  const maxLat = K[0], perchLat = K[1], perchH = K[2];
   def.stops.forEach((sd, i) => {
     const s = CFG.firstStop + i * CFG.stopGap;
     const st = { s, def: sd, cover: [], perch: [], items: [], cans: [], eye: W.at(s, 0, CFG.eye) };
     L.stops.push(st);
   });
   if (th.kind === 'mine') genMine(L, R, th, glows);       // sets the chamber widths first
+  else if (th.kind === 'indoor') { genIndoor(L, R, th, glows); L.ceil = 5.4; }
   L.stops.forEach((st, i) => {
     const sd = st.def, boss = !!sd.boss;
     const count = boss ? 5 : 6;
@@ -470,7 +697,7 @@ export function buildLevel(def) {
     for (const side of [-1, 1]) {
       const d = 13 + R() * 9, pos = W.at(st.s + d, side * perchLat, 0);
       const away = pos.clone().sub(st.eye).setY(0).normalize();
-      perchProp(pos.x, pos.z, Math.atan2(-away.x, -away.z), perchH);
+      perchProp(pos.x, pos.z, Math.atan2(-away.x, -away.z), perchH, modern);
       st.perch.push({ pos: pos.clone().setY(perchH), busy: null });
     }
     // Supplies and TNT.
@@ -497,7 +724,11 @@ export function buildLevel(def) {
         if (L.stops.some((o) => o.cans.some((cn) => cn.distanceTo(p) < 2.2) || o.cover.some((cv) => cv.pos.distanceTo(p) < 2))) continue;
         frameAll(p.x, 0, p.z, W.ryAt(s0));
         const k = Math.min(left, 1 + ((R() * 2) | 0));
-        if (R() < 0.5) { barrel(R, 0, 0); st.cans.push(p.clone().setY(1.06)); left--; }
+        if (modern) {       // cans on an oil drum or along a concrete barrier
+          if (R() < 0.5) { drum(R, 0, 0, 0); st.cans.push(p.clone().setY(1.01)); left--; }
+          else { jersey(0, 0); for (let q = 0; q < k; q++) st.cans.push(W.at(s0 + (q - (k - 1) / 2) * 0.7, lat, 1.03)); left -= k; }
+        }
+        else if (R() < 0.5) { barrel(R, 0, 0); st.cans.push(p.clone().setY(1.06)); left--; }
         else {
           B.w.add('box', 0.14, 1.15, 0.14, -0.9, 0.57, 0, '#4a3524').add('box', 0.14, 1.15, 0.14, 0.9, 0.57, 0, '#4a3524').add('box', 2.1, 0.12, 0.16, 0, 1.1, 0, '#6a4a30');
           for (let q = 0; q < k; q++) st.cans.push(W.at(s0 + (q - (k - 1) / 2) * 0.7, lat, 1.27));
@@ -509,6 +740,8 @@ export function buildLevel(def) {
 
   if (th.kind === 'town') genTown(L, R, th, glows);
   else if (th.kind === 'canyon') genCanyon(L, R, th, glows);
+  else if (th.kind === 'port') genPort(L, R, th, glows);
+  else if (th.kind === 'city') genCity(L, R, th, glows);
 
   // Every hiding place must be in plain view from where the player stands, or a robot there could shoot
   // without ever being shot. Drop the ones another prop hides, and top up with spots in the open.
@@ -542,6 +775,7 @@ export function buildLevel(def) {
   if (!B.p.empty) g.add(B.p.mesh(W.mats.plain));
   if (!B.g.empty) g.add(B.g.mesh(W.mats.glow));
   if (!B.s.empty) g.add(B.s.mesh(W.mats.sign));
+  if (!B.b.empty) g.add(B.b.mesh(W.mats.bldg));
   if (glows.length) {
     const p = [], c = [];
     for (let k = 0; k < glows.length; k += 6) { p.push(glows[k], glows[k + 1], glows[k + 2]); c.push(glows[k + 3], glows[k + 4], glows[k + 5]); }

@@ -1,24 +1,27 @@
 // Start-up, the frame loop, and the director that walks the player from fight to fight.
-import { LEVELS, CFG } from './config.js';
+import { LEVELS, CFG, SETS, WEAPONS, stageNo, SET_ORDER } from './config.js';
+import { TUNE, loadTune } from './tune.js';
 import { G } from './ctx.js';
 import { W, initWorld, resizeWorld, buildLevel, renderWorld } from './world.js';
 import { FX } from './fx.js';
-import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft } from './entities.js';
+import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft, damage } from './entities.js';
 import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon } from './player.js';
 import { input, initInput, resetInput } from './input.js';
 import { initHud, resizeHud, showHud, setupHud, drawHud, callout, hint, markHit, markHurt, popMult } from './hud.js';
 import { UI, initUI, toast, showError } from './ui.js';
+import { initDev } from './dev.js';
 import { save, loadSave, writeSave, glbAll } from './store.js';
 import { Audio, sfx, music } from './audio.js';
-import { loadShipped, setCustom, customInfo, makeModel } from './models.js';
+import { loadSet, setCustom, customInfo, makeModel, SLOT, warmSet } from './models.js';
 import { clamp, lerp, money, rand } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const CODE = { g: 'grunt', d: 'drone', s: 'sniper', r: 'roller', h: 'heavy' };
-let lastNow = 0, manual = false, frames = 0, frameAcc = 0, titleT = 0, pr = 1;
+let lastNow = 0, manual = false, frames = 0, frameAcc = 0, titleT = 0, pr = 1, devHeld = false, lookY = 1.45;
 
-const mult = () => { const s = G.stats.streak; return s < 4 ? 1 : s < 8 ? 2 : s < 12 ? 3 : s < 16 ? 4 : 5; };
+const mult = () => Math.min(5, 1 + Math.floor(G.stats.streak / TUNE.streakStep));
 function setPhase(p) { G.phase = p; G.phaseT = 0; }
+const setOf = (idx) => SETS[LEVELS[idx].set || 'west'];
 
 // ---------- hooks used by the other modules ----------
 G.hooks.callout = callout;
@@ -39,6 +42,8 @@ G.hooks.shot = (hit, crit, killed, weight) => {
 };
 G.hooks.hurt = (n, from) => {
   if (G.mode !== 'play' || (G.phase !== 'walk' && G.phase !== 'fight' && G.phase !== 'clear')) return;
+  if (TUNE.enemyDmg <= 0) return;
+  n = Math.max(1, Math.round(n * TUNE.enemyDmg));
   if (!hurt(n)) return;
   G.stats.hurt += n; G.stats.streak = 0;
   markHurt(from);
@@ -47,18 +52,19 @@ G.hooks.hurt = (n, from) => {
 G.hooks.give = (item, pos) => {
   sfx.pickup();
   if (item === 'hp') {
-    if (P.hp >= CFG.maxHP) { G.stats.score += 300; FX.popup(pos, 'FULL HEALTH ' + money(300), '#39c5b0', 1.2); }
-    else { P.hp = Math.min(CFG.maxHP, P.hp + 2); FX.popup(pos, 'HEALTH +2', '#39c5b0', 1.4); }
-  } else { setWeapon(item === 'sg' ? 'scatter' : 'rattler'); callout(item === 'sg' ? 'Scattergun' : 'Rattler', 1.0, 'Picked up'); }
+    if (P.hp >= TUNE.hearts) { G.stats.score += 300; FX.popup(pos, 'FULL HEALTH ' + money(300), '#39c5b0', 1.2); }
+    else { P.hp = Math.min(TUNE.hearts, P.hp + TUNE.heal); FX.popup(pos, 'HEALTH +' + TUNE.heal, '#39c5b0', 1.4); }
+  } else { const name = G.set.weapons[item]; setWeapon(name); callout(WEAPONS[name].label, 1.0, 'Picked up'); }
 };
 G.hooks.reinforce = (type, stop) => spawnEnemy(type, stop, { extra: true });
 
 // ---------- stage flow ----------
 function startStage(idx) {
-  G.idx = idx; G.def = LEVELS[idx];
+  G.idx = idx; G.def = LEVELS[idx]; G.set = setOf(idx);
+  save.lastSet = G.def.set || 'west';
   resetEntities(); FX.reset();
   G.layout = buildLevel(G.def);
-  G.railS = 0; G.stopIdx = 0; G.t = 0;
+  G.railS = 0; G.stopIdx = 0; G.t = 0; lookY = 1.45;
   G.stats = { score: 0, shots: 0, hits: 0, kills: 0, hurt: 0, streak: 0, best: 0, time: 0 };
   for (const st of G.layout.stops) {
     st.wi = -1; st.queue = []; st.gap = 0; st.preDone = false; st.bossUp = false;
@@ -69,13 +75,38 @@ function startStage(idx) {
   }
   resetPlayer();
   P.rig.visible = true;
+  document.body.classList.toggle('modern', G.def.set === 'modern');
   setupHud(G.def, G.layout, idx);
   UI.show(null); UI.sheetClose(); showHud(true);
-  G.mode = 'play'; setPhase('intro');
+  G.mode = 'play'; setPhase('intro'); devHeld = false;
   resetInput(); input.enabled = true;
-  callout(G.def.name, 2.0, `Stage ${idx + 1}`);
-  music.play('ride');
-  if (idx === 0) hint(input.touched || 'ontouchstart' in window ? 'Left thumb aims · right thumb fires' : 'Move the mouse to aim · click to fire', 6);
+  callout(G.def.name, 2.0, `Stage ${stageNo(idx) + 1}`);
+  music.style(G.set.music); music.play('ride');
+  if (stageNo(idx) === 0) hint(input.touched || 'ontouchstart' in window ? 'Left thumb aims · right thumb fires' : 'Move the mouse to aim · click to fire', 6);
+}
+
+// Fetch the campaign's models if they are not here yet, then start. Stand-ins cover anything that fails to load.
+let starting = false;
+async function playStage(idx) {
+  if (starting) return;
+  starting = true;
+  const set = LEVELS[idx].set || 'west';
+  try {
+    let shown = false;
+    const timer = setTimeout(() => { shown = true; toast('Loading models…', 30); }, 250);
+    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }), new Promise((r) => setTimeout(r, 25000))]);
+    clearTimeout(timer);
+    if (shown) toast('Ready.', 0.6);
+  } catch (e) { console.warn(e); }
+  starting = false;
+  startStage(idx);
+}
+async function ensureSet(set, onProgress) {
+  await loadSet(set, onProgress);
+  for (const [slot, turn] of Object.entries(save.turns || {})) {        // quarter turns the developer saved for shipped models
+    const c = customInfo(slot);
+    if (c && c.source === 'shipped' && c.turn !== turn && SLOT[slot] && (SLOT[slot].set || 'west') === set) await setCustom(slot, c.buffer, c.name, turn, 'shipped').catch(() => {});
+  }
 }
 
 function queueWave(st, text) {
@@ -83,7 +114,7 @@ function queueWave(st, text) {
   const list = [];
   text.replace(/([gdsrh])(\d)/g, (m, c, n) => { for (let i = 0; i < +n; i++) list.push(CODE[c]); return m; });
   list.sort(() => Math.random() - 0.5);
-  for (const type of list) { st.queue.push({ type, t }); t += rand(0.3, 0.6); }
+  for (const type of list) { st.queue.push({ type, t }); t += rand(0.3, 0.6) * TUNE.spawnPace; }
 }
 
 function beginFight(st) {
@@ -92,12 +123,12 @@ function beginFight(st) {
   if (st.def.boss) {
     const b = spawnEnemy(st.def.boss, st);
     st.bossUp = true;
-    callout(b.def.name, 2.4, 'Wanted');
+    callout(b.def.name, 2.4, G.set.head);
     music.play('boss');
   } else {
     st.wi = 0; queueWave(st, st.def.w[0]);
-    callout('Draw!', 0.7);
-    if (G.idx === 0 && G.stopIdx === 0) hint('Shoot each robot before its ring closes', 6);
+    callout(G.def.set === 'modern' ? 'Contact!' : 'Draw!', 0.7);
+    if (stageNo(G.idx) === 0 && G.stopIdx === 0) hint('Shoot each enemy before its ring closes', 6);
   }
 }
 
@@ -110,7 +141,7 @@ function clearStop(st) {
 }
 
 function finish(won) {
-  const st = G.stats, idx = G.idx;
+  const st = G.stats, idx = G.idx, set = G.def.set || 'west';
   G.mode = 'result'; setPhase('done');
   input.enabled = false; resetInput(); showHud(false);
   P.rig.visible = false;
@@ -121,10 +152,11 @@ function finish(won) {
   if (won) {
     if (st.score > b.score) { b.score = Math.round(st.score); newBest = true; }
     b.stars = Math.max(b.stars, stars.filter(Boolean).length);
-    save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, idx + 2));
-    writeSave();
+    const count = LEVELS.filter((l) => (l.set || 'west') === set).length;
+    save.unl[set] = Math.max(save.unl[set] || 1, Math.min(count, stageNo(idx) + 2));
     sfx.clear();
   }
+  writeSave();
   music.play('calm');
   UI.showResult({ won, idx, score: Math.round(st.score), best: Math.max(prev, Math.round(st.score)), newBest, stars,
     stats: { acc, kills: st.kills, best: st.best, hurt: st.hurt, time: st.time } });
@@ -133,16 +165,17 @@ function finish(won) {
 function updatePlay(dt) {
   const L = G.layout, st = L.stops[G.stopIdx];
   let pace = 0, lookS = G.railS + 8;
+  const live = G.phase === 'walk' || G.phase === 'fight' || G.phase === 'clear';
   G.t += dt; G.phaseT += dt;
   if (G.phase === 'intro') {
     if (G.phaseT > 1.5) setPhase('walk');
   } else if (G.phase === 'walk') {
     G.stats.time += dt;
     const target = st ? st.s : L.end, remain = target - G.railS;
-    const sp = CFG.jog * clamp(remain / 2.4 + 0.2, 0.2, 1);
-    G.railS = Math.min(target, G.railS + sp * dt); pace = sp / CFG.jog;
+    const sp = TUNE.jog * clamp(remain / 2.4 + 0.2, 0.2, 1);
+    G.railS = Math.min(target, G.railS + sp * dt); pace = sp / TUNE.jog;
     if (st && remain < 7) lookS = lerp(G.railS + 8, st.s + 12, 1 - Math.max(0, remain) / 7);
-    if (st && !st.preDone && G.railS > st.s - 19) {       // buzzards that swoop in while you walk
+    if (st && !st.preDone && G.railS > st.s - 19) {       // drones that swoop in while you walk
       st.preDone = true;
       const m = /d(\d)/.exec(st.def.pre || '');
       if (m) for (let i = 0; i < +m[1]; i++) spawnEnemy('drone', st, { extra: true });
@@ -169,16 +202,21 @@ function updatePlay(dt) {
     W.camera.position.y = Math.max(0.5, W.camera.position.y - dt * 0.9);
     if (G.phaseT > 1.7) { finish(false); return; }
   }
-  if (G.phase !== 'dead') updateCamera(dt, lookS, 1.45, pace);
+  // A flying boss lifts the gaze; everything else is fought at eye level.
+  lookY += ((E.boss && E.boss.def.lookY ? E.boss.def.lookY : 1.45) - lookY) * Math.min(1, dt * 1.5);
+  const aiming = live && input.stick.id !== null;          // the thumb is on the aim stick
+  if (G.phase !== 'dead') updateCamera(dt, lookS, lookY, pace, aiming);
   updateAim(dt, input);
-  updateWeapon(dt, input, G.phase === 'walk' || G.phase === 'fight' || G.phase === 'clear');
+  updateWeapon(dt, input, live);
   updateEntities(dt);
   FX.update(dt);
 }
 
 // ---------- title backdrop ----------
 function showTitleScene() {
-  G.idx = Math.min(save.unlocked, LEVELS.length) - 1; G.def = LEVELS[G.idx];
+  const set = SETS[save.lastSet] ? save.lastSet : 'west';
+  const mine = LEVELS.map((l, i) => i).filter((i) => (LEVELS[i].set || 'west') === set);
+  G.idx = mine[Math.min(save.unl[set] || 1, mine.length) - 1]; G.def = LEVELS[G.idx]; G.set = setOf(G.idx);
   resetEntities(); FX.reset();
   G.layout = buildLevel(G.def);
   P.rig.visible = false;
@@ -187,8 +225,8 @@ function showTitleScene() {
 function titleCam(dt) {
   titleT += dt;
   G.railS = 6 + Math.sin(titleT * 0.12) * 4;
-  P.cx = Math.sin(titleT * 0.21) * 0.5; P.cy = 0.1;
-  updateCamera(dt, G.railS + 9, 1.8, 0);
+  P.ax = Math.sin(titleT * 0.21) * 0.5; P.ay = 0.1; P.cx = P.ax; P.cy = P.ay;
+  updateCamera(dt, G.railS + 9, 1.8, 0, false);
 }
 
 // ---------- pause ----------
@@ -199,59 +237,79 @@ function pause() {
   UI.sheetOpen('pause', 'pause');
 }
 function resume() {
-  if (G.mode !== 'paused') return;
+  if (G.mode !== 'paused' || devHeld) return;
   UI.sheetClose(); G.mode = 'play'; input.enabled = true; resetInput();
   music.play(E.boss ? 'boss' : 'ride');
 }
+
+// ---------- developer panel ----------
+const dev = {
+  // The panel freezes a stage in progress while it is open.
+  open() { if (G.mode === 'play' && G.phase !== 'dead') { G.mode = 'paused'; devHeld = true; input.enabled = false; resetInput(); music.stop(); } },
+  close() { if (devHeld) { devHeld = false; G.mode = 'play'; input.enabled = true; resetInput(); music.play(E.boss ? 'boss' : 'ride'); } },
+  changed(key) {
+    if (key === 'fov') resizeWorld();
+    if (key === 'hearts') P.hp = Math.min(P.hp, TUNE.hearts);
+    if (key === 'unlockAll' && UI.open === 'stages') UI.show('stages');
+    if (key === 'magSize' || key === 'pickupAmmo') setWeapon(P.weapon);
+  },
+  inStage: () => (G.mode === 'play' || G.mode === 'paused') && G.layout && G.phase !== 'done',
+  clearFight() { for (const e of E.list.slice()) if (e.isEnemy && e.alive) { e.hittable = true; damage(e, 1e6, false, e.pos.clone().setY(e.pos.y + 1)); } },
+  skipFight() {
+    const st = G.layout.stops[G.stopIdx];
+    if (!st) return;
+    st.queue.length = 0; if (!st.def.boss) st.wi = st.def.w.length - 1;
+    if (G.phase === 'walk') G.railS = st.s - 0.5;
+    dev.clearFight();
+  },
+  heal() { P.hp = TUNE.hearts; },
+  give(item) { if (G.set) setWeapon(G.set.weapons[item]); },
+  win() { if (dev.inStage()) { devHeld = false; finish(true); } },
+};
 
 // ---------- frame loop ----------
 function frame(now) {
   requestAnimationFrame(frame);
   if (manual) return;
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+  const real = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)), dt = real * TUNE.timeScale;
   lastNow = now;
+  G.fps = G.fps ? G.fps + (1 / real - G.fps) * 0.05 : 1 / real;
   if (input.pause) { input.pause = false; if (G.mode === 'play') pause(); else if (G.mode === 'paused' && UI.sheet === 'pause') resume(); }
   if (G.mode === 'play') { updatePlay(dt); if (G.mode === 'play') drawHud(dt, mult()); }
-  else if (G.mode === 'title') titleCam(dt);
+  else if (G.mode === 'title') titleCam(real);
   else if (G.mode === 'result') FX.update(dt);
   renderWorld();
   // Drop the resolution a step if the phone cannot keep up.
-  frames++; frameAcc += dt;
+  frames++; frameAcc += real;
   if (frames >= 120) { const avg = frameAcc / frames; frames = 0; frameAcc = 0; if (avg > 0.027 && pr > 1) { pr = Math.max(1, pr - 0.25); W.renderer.setPixelRatio(pr); resizeWorld(); } }
 }
 
 function onResize() { resizeWorld(); resizeHud(); }
 
-async function loadModels() {
-  let settled = false;
-  const giveUp = setTimeout(() => { if (!settled) UI.loading(1, 1); }, 25000);
+// GLB files the player loaded into slots on this device.
+async function loadDeviceModels() {
   try {
-    const n = await loadShipped((d, t) => { if (!settled) UI.loading(d, t); });
-    for (const [slot, turn] of Object.entries(save.turns || {})) { const c = customInfo(slot); if (c && c.source === 'shipped' && c.turn !== turn) await setCustom(slot, c.buffer, c.name, turn, 'shipped').catch(() => {}); }
     const mine = await glbAll();
     for (const [slot, rec] of Object.entries(mine)) { try { await setCustom(slot, rec.buf, rec.name, rec.turn || 0, 'device'); } catch (e) { console.warn('Stored GLB for ' + slot + ' did not load', e); } }
-    if (!n) UI.loading(1, 1);
   } catch (e) { console.warn(e); }
-  settled = true; clearTimeout(giveUp);
-  UI.loading(1, 1);
 }
 
 async function boot(hot) {
   window.addEventListener('error', (e) => { if (e && e.message && !/ResizeObserver/.test(e.message)) showError('Something went wrong: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
   window.addEventListener('unhandledrejection', (e) => console.warn('Unhandled promise', e.reason));
-  loadSave();
+  loadSave(); loadTune();
   try { await Promise.race([document.fonts.load('40px Rye'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* fall back to a serif */ }
   try { initWorld($('gl')); } catch (e) { showError('This device could not start 3D graphics (WebGL). Close other apps or tabs and open the game again.'); return; }
   pr = W.renderer.getPixelRatio();
-  FX.init(); initPlayer(); initHud(); initUI();
+  FX.init(); initPlayer(); initHud(); initUI(); initDev(dev);
   initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload') });
 
   UI.on.openStages = () => UI.show('stages');
-  UI.on.play = (i) => startStage(i);
-  UI.on.next = () => startStage(Math.min(LEVELS.length - 1, G.idx + 1));
+  UI.on.play = (i) => playStage(i);
+  UI.on.next = () => { const n = LEVELS.findIndex((l, i) => i > G.idx && (l.set || 'west') === (G.def.set || 'west')); playStage(n < 0 ? G.idx : n); };
   UI.on.again = () => startStage(G.idx);
   UI.on.restart = () => startStage(G.idx);
-  UI.on.stages = () => { UI.sheetClose(); showHud(false); input.enabled = false; music.play('calm'); showTitleScene(); UI.show('stages'); };
+  UI.on.stages = () => { UI.sheetClose(); showHud(false); input.enabled = false; devHeld = false; music.play('calm'); showTitleScene(); UI.show('stages'); };
   UI.on.pause = pause;
   UI.on.resume = resume;
   UI.on.isPaused = () => G.mode === 'paused';
@@ -263,19 +321,21 @@ async function boot(hot) {
 
   showTitleScene();
   UI.show(hot && hot.screen === 'stages' ? 'stages' : 'title');
-  music.play('calm');
-  UI.loading(0, 1);
-  loadModels();
+  music.style(G.set.music); music.play('calm');
+  // Warm up the campaign played last, so its first stage starts at once.
+  ensureSet(SETS[save.lastSet] ? save.lastSet : 'west').then(loadDeviceModels);
   lastNow = performance.now();
   requestAnimationFrame(frame);
 
   // Offline play once the game has its own web address. Refused inside previews, which is fine.
   try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* no offline cache */ }
+  // Once installed for offline play, quietly fetch the other campaign's models too, so both work with no signal.
+  setTimeout(() => { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) for (const k of SET_ORDER) warmSet(k); } catch (e) { /* not installed */ } }, 9000);
   try { window.claude?.hot?.snapshot(() => ({ screen: G.mode === 'title' && UI.open === 'title' ? 'title' : 'stages' })); } catch (e) { /* not in a preview */ }
 
   // Hooks for automated play-tests.
   window.__rg = {
-    G, P, E, W, FX, input, save, UI, startStage, mult, spawnEnemy, makeModel,
+    G, P, E, W, FX, TUNE, input, save, UI, dev, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage,
     manual(on) { manual = on; lastNow = performance.now(); },
     step(dt, n) { for (let i = 0; i < (n || 1); i++) { if (G.mode === 'play') updatePlay(dt); else if (G.mode === 'title') titleCam(dt); } },
     draw() { if (G.mode === 'play') drawHud(0.016, mult()); renderWorld(); },

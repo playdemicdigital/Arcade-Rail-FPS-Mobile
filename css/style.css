@@ -221,3 +221,67 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
 #toast { position: fixed; left: 50%; bottom: calc(18px + var(--sb)); transform: translate(-50%, 20px); max-width: 86vw; padding: 10px 16px; border-radius: 4px; background: var(--bone); color: var(--ink); font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 9; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #err { position: fixed; left: 12px; right: 12px; top: calc(12px + var(--st)); z-index: 10; padding: 12px 14px; border-radius: 4px; background: #5a1418; color: #ffe9e0; font-size: 15px; line-height: 1.35; -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; }
+
+/* ---------- campaigns ---------- */
+#setTabs button { padding: 6px 12px; min-height: 38px; }
+.bar #setTabs { flex: none; }
+/* Harbor City uses a plain stencil look in place of the western wood type. */
+body.modern #hud { --display: 'Saira Condensed', 'Arial Narrow', sans-serif; }
+body.modern #stageName, body.modern #bossName, body.modern #score, body.modern #callout, body.modern #btnFire { font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+body.modern #callout { text-shadow: 0 4px 0 var(--ink), 0 0 26px rgba(57, 197, 176, 0.7); }
+.poster.dossier { background: #d5d8d2 linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(60, 80, 90, 0.2)); box-shadow: 0 10px 0 rgba(27, 15, 20, 0.45), inset 0 0 0 2px rgba(27, 15, 20, 0.75), inset 0 0 0 6px #d5d8d2, inset 0 0 0 7px rgba(27, 15, 20, 0.5); }
+.dossier h3, .dossier .who, .dossier.result-card h2, .dossier .bounty { font-family: var(--body); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.wanted.dossier h3 { color: #a3232a; letter-spacing: 0.22em; font-size: 26px; }
+.wanted.dossier .plate { filter: grayscale(0.35) contrast(1.05); }
+.wanted.dossier .st { color: #a3232a; }
+.dossier.result-card .eyebrow, .dossier .bounty { color: #7a2a2a; }
+.slot-head { margin: 10px 0 0; font-family: var(--display); font-weight: 400; font-size: 20px; color: var(--gold); }
+.set output { font-weight: 500; opacity: 0.75; margin-left: 8px; font-variant-numeric: tabular-nums; }
+
+/* ---------- developer panel ---------- */
+.devbtn { position: fixed; z-index: 6; right: calc(12px + var(--sr)); top: calc(60px + var(--st)); min-width: 46px; height: 28px; padding: 0 9px; border-radius: 14px; font-weight: 700; font-size: 13px; letter-spacing: 0.14em;
+  color: var(--bone); background: rgba(27, 15, 20, 0.6); box-shadow: inset 0 0 0 1.5px rgba(57, 197, 176, 0.85); }
+.devbtn:active { transform: translateY(1px); filter: brightness(1.3); }
+#dev { z-index: 7; align-items: stretch; padding-top: calc(8px + var(--st)); padding-bottom: calc(8px + var(--sb)); background: rgba(27, 15, 20, 0.55); }
+.dev-card { margin: auto; max-height: 100%; gap: 8px; padding: 12px 14px; overflow: hidden; background: rgba(40, 22, 34, 0.96); box-shadow: inset 0 0 0 2px rgba(57, 197, 176, 0.6), 0 12px 0 rgba(0, 0, 0, 0.35); }
+.dev-card h2 { font-family: var(--body); font-weight: 700; font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; }
+.tabs { flex: none; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: 1 0 auto; padding: 6px 12px; min-height: 38px; }
+.devbody { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.devrow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 7px 8px; border-radius: 4px; font-weight: 700; letter-spacing: 0.03em; }
+.devrow:nth-child(odd) { background: rgba(27, 15, 20, 0.35); }
+.devrow span { min-width: 0; }
+.devrow small { display: block; font-weight: 500; font-size: 13px; letter-spacing: 0; opacity: 0.7; line-height: 1.25; }
+.devrow output { font-variant-numeric: tabular-nums; color: var(--bone); opacity: 0.85; }
+.devrow.changed output, .devrow.changed span { color: var(--gold); }
+.devrow input[type=range] { grid-column: 1 / -1; width: 100%; height: 30px; margin: 0; accent-color: var(--teal); touch-action: pan-x; }
+.devacts { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 4px 2px; }
+.devacts .btn[disabled] { opacity: 0.35; }
+#devOut { width: 100%; min-height: 90px; font: 500 13px/1.35 ui-monospace, Menlo, monospace; color: var(--bone); background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(244, 230, 198, 0.4); border-radius: 3px; padding: 8px; -webkit-user-select: text; user-select: text; }
+@media (orientation: landscape) {
+  .devbody { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; align-content: start; }
+  .devbody .devacts, .devbody #devOut { grid-column: 1 / -1; }
+  .devrow:nth-child(odd) { background: none; }
+  .devrow { background: rgba(27, 15, 20, 0.3); }
+}
+
+/* settings: room for the longer rows in landscape */
+.set > span { flex: none; }
+.set output { display: block; margin-left: 0; font-size: 14px; line-height: 1; }
+@media (orientation: landscape) { #pause .sheet-card { width: min(96vw, 680px); } }
+.dossier .btn.primary { font-family: var(--body); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* DEV sits in the corner on menus and drops below the pause button during play */
+.devbtn { top: calc(10px + var(--st)); }
+body.inplay .devbtn { top: calc(60px + var(--st)); }
+#stages .bar { padding-right: 58px; flex-wrap: wrap; row-gap: 8px; }
+#stages .bar h2 { white-space: nowrap; }
+@media (orientation: portrait) {
+  #stages .bar h2 { font-size: 24px; }
+  #stages .bar #setTabs { order: 3; flex: 1 1 100%; margin-right: -58px; }
+  #stages .bar #setTabs button { flex: 1; }
+  #stages .bar .stars-total { order: 2; }
+  .tabs button { padding: 6px 2px; flex: 1 1 0; min-width: 0; font-size: 14px; letter-spacing: 0.02em; }
+}
+body.sheet-models .devbtn { display: none; }

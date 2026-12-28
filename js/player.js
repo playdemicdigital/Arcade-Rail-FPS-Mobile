@@ -1,6 +1,7 @@
-// The player: walking the rail, aiming with the stick, the guns and taking hits.
+// The player: walking the rail, aiming with the stick, zooming in while aiming, the guns and taking hits.
 import * as THREE from '../vendor/three.module.min.js';
 import { CFG, WEAPONS } from './config.js';
+import { TUNE } from './tune.js';
 import { makeModel, onModelsChanged } from './models.js';
 import { W } from './world.js';
 import { FX } from './fx.js';
@@ -8,20 +9,27 @@ import { sfx } from './audio.js';
 import { G } from './ctx.js';
 import { save } from './store.js';
 import { castShot, nearestToRay, damage } from './entities.js';
-import { clamp, damp, angDiff, rand, smooth } from './util.js';
+import { clamp, damp, lerp, angDiff, rand, smooth } from './util.js';
 
 const V = THREE.Vector3;
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _ndc = new THREE.Vector2();
 const ray = new THREE.Raycaster();
+const RAD = Math.PI / 180;
 
 export const P = {
-  hp: CFG.maxHP, weapon: 'revolver', ammo: 6, cd: 0, reloadT: 0, autoReload: 0,
+  hp: 6, weapon: 'revolver', ammo: 6, cd: 0, reloadT: 0, autoReload: 0,
   cx: 0, cy: 0, hold: 0,            // crosshair in screen units: -1..1 both ways
   ax: 0, ay: 0.05, sx: 0, sy: 0,    // where the aim is headed (the camera turns towards this), and the smoothed stick
+  ads: 0,                           // 0 hip, 1 fully zoomed in
   yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0,
   hover: null, onTarget: false, spinV: 0, fired: 0,
   rig: null, aimer: null, kickG: null, gun: null, muzzle: null,
 };
+
+// The campaign's sidearm, and the size of a gun's load after the developer multipliers.
+const baseWeapon = () => (G.set ? G.set.weapons.base : 'revolver');
+export const magOf = (w) => (w.mag ? Math.max(1, Math.round(w.mag * TUNE.magSize)) : 0);
+const loadOf = (w) => (w.mag ? magOf(w) : Math.max(1, Math.round(w.ammo * TUNE.pickupAmmo)));
 
 export function initPlayer() {
   P.rig = new THREE.Group(); P.aimer = new THREE.Group(); P.kickG = new THREE.Group(); P.muzzle = new THREE.Object3D();
@@ -40,62 +48,70 @@ export function setWeapon(name, keepAmmo) {
   const mz = P.gun.muzzle || [0, 0.05, 0.5];
   P.muzzle.position.set(mz[0], mz[1], mz[2]);
   P.gun.root.add(P.muzzle);
-  if (!keepAmmo) { P.ammo = w.mag || w.ammo; P.reloadT = 0; P.autoReload = 0; }
+  if (!keepAmmo) { P.ammo = loadOf(w); P.reloadT = 0; P.autoReload = 0; }
 }
 
 export function resetPlayer() {
-  P.hp = CFG.maxHP; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
-  setWeapon('revolver');
+  P.hp = TUNE.hearts; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.ads = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
+  setWeapon(baseWeapon());
   const p = W.at(1, 0, 0, _a), q = W.at(0, 0, 0, _b);
   P.yaw = Math.atan2(-(p.x - q.x), -(p.z - q.z));
 }
 
 // ---------- camera ----------
-// lookS: how far along the rail to look; pace: 0 standing .. 1 jogging.
-export function updateCamera(dt, lookS, lookY, pace) {
+const YAW_L = 0.25, YAW_P = 0.38, PITCH_L = 0.12, PITCH_P = 0.16;     // how far the view turns with the aim, landscape and portrait
+const REST_Y = 0.05;
+const turnYaw = () => (W.portrait ? YAW_P : YAW_L) * TUNE.viewTurn;
+const turnPitch = () => (W.portrait ? PITCH_P : PITCH_L) * TUNE.viewTurn;
+
+// lookS: how far along the rail to look; pace: 0 standing .. 1 jogging; aiming: the aim stick is held.
+export function updateCamera(dt, lookS, lookY, pace, aiming) {
   const cam = W.camera;
   P.speed = damp(P.speed, pace, 5, dt);
   P.bob += dt * P.speed * 9.6;
-  W.at(G.railS, 0, CFG.eye + Math.sin(P.bob * 2) * 0.045 * P.speed, cam.position);
+  W.at(G.railS, 0, CFG.eye + Math.sin(P.bob * 2) * 0.045 * P.speed * TUNE.headBob, cam.position);
   W.at(lookS, 0, lookY, _a);
   const want = Math.atan2(-(_a.x - cam.position.x), -(_a.z - cam.position.z));
   P.yaw += angDiff(P.yaw, want) * Math.min(1, dt * 3.2);
-  const port = W.portrait;
-  P.viewYaw = damp(P.viewYaw, -P.ax * (port ? YAW_P : YAW_L), 7, dt);
-  P.viewPitch = damp(P.viewPitch, P.ay * (port ? PITCH_P : PITCH_L), 7, dt);
+  P.viewYaw = damp(P.viewYaw, -P.ax * turnYaw(), 7, dt);
+  P.viewPitch = damp(P.viewPitch, P.ay * turnPitch(), 7, dt);
   P.kick = Math.max(0, P.kick - dt * 7);
-  const sh = FX.shakeAmt;
+
+  // Zoom in a little while the aim stick is held, and ease back out on release.
+  const zoomTo = aiming && TUNE.adsOn ? 1 : 0;
+  P.ads = zoomTo ? Math.min(1, P.ads + dt / Math.max(0.01, TUNE.adsIn)) : Math.max(0, P.ads - dt / Math.max(0.01, TUNE.adsOut));
+  const fov = 2 * Math.atan(Math.tan((W.baseFov * RAD) / 2) / lerp(1, TUNE.adsZoom, smooth(P.ads))) / RAD;
+  if (Math.abs(fov - cam.fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+
+  const sh = FX.shakeAmt * TUNE.shake;
   cam.rotation.set(
-    -0.035 + P.viewPitch + P.kick * 0.012 + (Math.random() - 0.5) * sh * 0.035,
+    -0.035 + Math.atan2(lookY - 1.45, 14) + P.viewPitch + P.kick * 0.012 * TUNE.recoil + (Math.random() - 0.5) * sh * 0.035,      // looks up at a flying boss
     P.yaw + P.viewYaw + (Math.random() - 0.5) * sh * 0.035,
-    Math.sin(P.bob) * 0.006 * P.speed + (Math.random() - 0.5) * sh * 0.02,
+    Math.sin(P.bob) * 0.006 * P.speed * TUNE.headBob + (Math.random() - 0.5) * sh * 0.02,
   );
   cam.updateMatrixWorld(true);
   G.eye.copy(cam.position);
 }
 
 // ---------- aiming ----------
-const YAW_L = 0.25, YAW_P = 0.38, PITCH_L = 0.12, PITCH_P = 0.16;     // how far the view turns with the aim, landscape and portrait
-const REST_Y = 0.05;
-
 // Position aiming: the stick's offset is the aim. Centre is straight ahead, the border is the edge of the screen.
-// The aim is held as a direction in the world, so a robot stays under the crosshair while the view catches up.
+// The aim is held as a direction in the world, so an enemy stays under the crosshair while the view catches up.
 function aimByPosition(dt, input, set) {
   const port = W.portrait, yMin = port ? -0.3 : -0.7, yMax = port ? 0.8 : 0.78;
-  P.sx = damp(P.sx, clamp(input.stick.x, -1, 1), 26, dt);
-  P.sy = damp(P.sy, clamp(input.stick.y, -1, 1), 26, dt);
+  P.sx = damp(P.sx, clamp(input.stick.x, -1, 1), TUNE.aimSmooth, dt);
+  P.sy = damp(P.sy, clamp(input.stick.y, -1, 1), TUNE.aimSmooth, dt);
   P.ax = P.sx * 0.95;
   P.ay = P.sy < 0 ? REST_Y - P.sy * (yMax - REST_Y) : REST_Y - P.sy * (REST_Y - yMin);
   const tV = Math.tan((W.camera.fov * Math.PI) / 360), tH = tV * W.camera.aspect;
-  const yaw = P.ax * (port ? YAW_P : YAW_L) + Math.atan(P.ax * tH), pitch = P.ay * (port ? PITCH_P : PITCH_L) + Math.atan(P.ay * tV);
+  const yaw = P.ax * turnYaw() + Math.atan(P.ax * tH), pitch = P.ay * turnPitch() + Math.atan(P.ay * tV);
   let cx = clamp(Math.tan(yaw + P.viewYaw) / tH, -0.98, 0.98), cy = clamp(Math.tan(pitch - P.viewPitch) / tV, -0.9, 0.95);
-  if (set.assist) {            // the crosshair leans onto a robot it is close to
+  if (set.assist && TUNE.assistReach > 0) {            // the crosshair leans onto an enemy it is close to
     ray.setFromCamera(_ndc.set(cx, cy), W.camera);
-    const reach = set.assist === 2 ? 0.06 : 0.04;
+    const reach = TUNE.assistReach * RAD * (set.assist === 2 ? 1.5 : 1);
     const near = nearestToRay(ray.ray.origin, ray.ray.direction, reach);
     if (near && (near.e.isEnemy || near.e.kind === 'dyn')) {
       _a.copy(near.point).project(W.camera);
-      const k = (set.assist === 2 ? 0.8 : 0.6) * smooth(1 - Math.max(0, near.angle) / reach);
+      const k = Math.min(0.95, TUNE.assistLean * (set.assist === 2 ? 1.33 : 1)) * smooth(1 - Math.max(0, near.angle) / reach);
       cx += (_a.x - cx) * k; cy += (_a.y - cy) * k;
     }
   }
@@ -121,12 +137,12 @@ export function updateAim(dt, input) {
     let f = Math.pow((Math.min(1, mag) - 0.08) / 0.92, 1.55);
     P.hold = mag > 0.92 ? Math.min(1, P.hold + dt * 2.5) : 0;
     f *= 0.8 + 0.35 * P.hold;
-    if (foe && foe.angle < 0.006) f *= set.assist === 2 ? 0.55 : 0.72;     // the crosshair drags a little over a robot
-    const px = set.sens * 1.2 * Math.sqrt(w * h) * f * dt;
+    if (foe && foe.angle < 0.006) f *= set.assist === 2 ? 0.55 : 0.72;     // the crosshair drags a little over an enemy
+    const px = set.sens * TUNE.glideSpeed * Math.sqrt(w * h) * f * dt;
     P.cx += ((sx / mag) * px) / (w / 2);
     P.cy -= ((sy / mag) * px) / (h / 2);
   } else P.hold = 0;
-  // Aim assist. It only ever helps: it steers the crosshair sideways onto a robot you are already moving
+  // Aim assist. It only ever helps: it steers the crosshair sideways onto an enemy you are already moving
   // towards, and holds it on one you have stopped on. It never pulls against the stick.
   if (foe && foe.angle < 0.05 && !input.mouse.active) {
     _a.copy(foe.point).project(W.camera);
@@ -146,10 +162,14 @@ export function updateAim(dt, input) {
 }
 
 function finishAim() {
-  // The gun points where the crosshair points.
+  // The gun points where the crosshair points, and slides towards the middle of the screen while zoomed in.
   ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
-  const port = W.portrait;
-  P.rig.position.set((port ? 0.17 : 0.3) + Math.cos(P.bob) * 0.008 * P.speed, (port ? -0.22 : -0.27) + Math.sin(P.bob * 2) * 0.012 * P.speed, port ? -0.62 : -0.66);
+  const port = W.portrait, a = smooth(P.ads) * TUNE.adsGun, bob = TUNE.headBob;
+  P.rig.position.set(
+    (port ? 0.17 : 0.3) * (1 - a * 0.6) + Math.cos(P.bob) * 0.008 * P.speed * bob,
+    (port ? -0.22 : -0.27) + a * 0.035 + Math.sin(P.bob * 2) * 0.012 * P.speed * bob,
+    (port ? -0.62 : -0.66) + a * 0.05,
+  );
   _a.copy(ray.ray.origin).addScaledVector(ray.ray.direction, 14);
   P.aimer.lookAt(_a);
 }
@@ -157,67 +177,70 @@ function finishAim() {
 // ---------- guns ----------
 function startReload() {
   const w = WEAPONS[P.weapon];
-  if (!w.mag || P.reloadT > 0 || P.ammo >= w.mag) return;
-  P.reloadT = w.reload; P.autoReload = 0;
+  if (!w.mag || P.reloadT > 0 || P.ammo >= magOf(w)) return;
+  P.reloadT = w.reload * TUNE.reloadTime; P.autoReload = 0;
   sfx.reload();
 }
+export const reloadSpan = () => (WEAPONS[P.weapon].reload || 1) * TUNE.reloadTime;
 
 export function updateWeapon(dt, input, canShoot) {
   const w = WEAPONS[P.weapon];
   P.cd -= dt; P.inv -= dt; P.fired = Math.max(0, P.fired - dt);
-  if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) P.ammo = w.mag; }
+  if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) P.ammo = magOf(w); }
   if (P.autoReload > 0) { P.autoReload -= dt; if (P.autoReload <= 0) startReload(); }
   if (input.reload) { input.reload = false; if (canShoot) startReload(); }
   if (input.fire && canShoot && P.cd <= 0 && P.reloadT <= 0) {
     if (P.ammo > 0) fire(w); else if (w.mag) startReload();
   }
   // Recoil, reload flourish and spinning barrels.
-  const rl = w.mag && P.reloadT > 0 ? 1 - P.reloadT / w.reload : 0;
-  P.kickG.rotation.x = -P.kick * 0.2 * w.kick + (rl ? -Math.sin(rl * Math.PI) * 0.9 : 0);
+  const span = reloadSpan(), rl = w.mag && P.reloadT > 0 ? 1 - P.reloadT / span : 0, kick = w.kick * TUNE.recoil;
+  P.kickG.rotation.x = -P.kick * 0.2 * kick + (rl ? -Math.sin(rl * Math.PI) * 0.9 : 0);
   P.kickG.rotation.z = rl ? Math.sin(rl * Math.PI) * 0.5 : 0;
-  P.kickG.position.z = -P.kick * 0.05 * w.kick;
+  P.kickG.position.z = -P.kick * 0.05 * kick;
   P.kickG.position.y = rl ? -Math.sin(rl * Math.PI) * 0.06 : 0;
-  P.spinV = P.weapon === 'rattler' ? damp(P.spinV, P.fired > 0 ? 32 : 0, 6, dt) : rl ? 26 : 0;
+  P.spinV = w.spin ? damp(P.spinV, P.fired > 0 ? 32 : 0, 6, dt) : rl ? 26 : 0;
   P.gun.pose(dt, { spin: P.spinV, t: G.t });
 }
 
 function fire(w) {
-  P.cd = w.delay; P.ammo--; P.kick = 1; P.fired = 0.15;
+  P.cd = w.delay / TUNE.fireRate; P.kick = 1; P.fired = 0.15;
+  if (!TUNE.infAmmo) P.ammo--;
   ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
   const o = ray.ray.origin;
   _d.copy(ray.ray.direction);
-  const lv = save.settings.assist, near = lv ? nearestToRay(o, _d, [0, 0.03, 0.055][lv] * w.assist) : null;
+  const lv = save.settings.assist, near = lv ? nearestToRay(o, _d, TUNE.shotSnap * RAD * (lv === 2 ? 1.8 : 1) * w.assist) : null;
   if (near) _d.copy(near.dir);
   P.muzzle.getWorldPosition(_b);
+  const spread = w.spread * TUNE.spread, dmg = w.dmg * TUNE.damage;
   let hit = false, crit = false, killed = false;
   for (let i = 0; i < w.pellets; i++) {
     _c.copy(_d);
-    if (w.spread && (i > 0 || w.pellets === 1)) { _c.x += rand(-1, 1) * w.spread; _c.y += rand(-1, 1) * w.spread; _c.z += rand(-1, 1) * w.spread; _c.normalize(); }
+    if (spread && (i > 0 || w.pellets === 1)) { _c.x += rand(-1, 1) * spread; _c.y += rand(-1, 1) * spread; _c.z += rand(-1, 1) * spread; _c.normalize(); }
     const res = castShot(o, _c);
     if (res) _a.copy(o).addScaledVector(_c, res.t); else _a.copy(o).addScaledVector(_c, 140);
     if (i < 3) FX.tracer(_b, _a, 0xffe2a0);
     if (res && res.e) {
       const wasAlive = res.e.alive;
-      if (damage(res.e, w.dmg, res.crit, _a)) { hit = true; crit = crit || res.crit; if (wasAlive && !res.e.alive) killed = true; }
+      if (damage(res.e, dmg, res.crit, _a)) { hit = true; crit = crit || res.crit; if (wasAlive && !res.e.alive) killed = true; }
     } else if (res) {
       FX.sparks(_a, 3, 0xffd9a0, 3, 0.4);
       if (i === 0) { FX.puff(_a, { color: 0x9a8570, size: 0.35, grow: 2.4, life: 0.35, alpha: 0.6 }); sfx.wall(); }
     }
   }
-  FX.puff(_b, { flash: true, color: 0xffd28a, size: P.weapon === 'scatter' ? 0.55 : 0.34, grow: 1.3, life: 0.05 });
+  FX.puff(_b, { flash: true, color: 0xffd28a, size: w.flash || 0.34, grow: 1.3, life: 0.05 });
   FX.light(_b, 0xffc27a, 55);
-  FX.shake(0.05 * w.kick);
-  P.weapon === 'scatter' ? sfx.scatter() : P.weapon === 'rattler' ? sfx.rattler() : sfx.shot();
-  G.hooks.shot(hit, crit, killed, P.weapon === 'rattler' ? 0.34 : 1);
+  FX.shake(0.05 * w.kick * TUNE.recoil);
+  (sfx[w.sfx] || sfx.shot)();
+  G.hooks.shot(hit, crit, killed, w.weight || 1);
   if (P.ammo <= 0) {
     if (w.mag) P.autoReload = 0.12;
-    else { setWeapon('revolver'); G.hooks.callout('OUT OF AMMO', 0.8); }
+    else { setWeapon(baseWeapon()); G.hooks.callout('OUT OF AMMO', 0.8); }
   }
 }
 
 export function hurt(n) {
-  if (P.inv > 0 || P.hp <= 0) return false;
-  P.hp = Math.max(0, P.hp - n); P.inv = 0.9;
+  if (P.inv > 0 || P.hp <= 0 || TUNE.god) return false;
+  P.hp = Math.max(0, P.hp - n); P.inv = TUNE.mercy;
   FX.shake(0.9); sfx.hurt();
   return true;
 }
