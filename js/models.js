@@ -383,8 +383,10 @@ export function loadSet(set, onProgress) {
   if (setLoads[set]) return setLoads[set];
   return (setLoads[set] = (async () => {
     const index = await getIndex();
-    const slots = Object.keys(index).filter((k) => SLOT[k] && SLOT[k].kind !== 'scene' && (SLOT[k].set || 'west') === set && index[k] && index[k].file);
-    return loadSlots(index, slots, onProgress);
+    const slots = Object.keys(index).filter((k) => SLOT[k] && SLOT[k].kind !== 'scene' && (SLOT[k].set || 'west') === set && index[k] && index[k].file && !custom[k]);
+    const n = await loadSlots(index, slots, onProgress);
+    if (slots.some((k) => !custom[k])) delete setLoads[set];          // something did not arrive: try again the next time it is asked for
+    return n;
   })());
 }
 async function loadSlots(index, slots, onProgress) {
@@ -407,7 +409,9 @@ export function loadArea(area, onProgress) {
   return (areaLoads[area] = (async () => {
     const index = await getIndex();
     const slots = Object.keys(index).filter((k) => SLOT[k] && SLOT[k].kind === 'scene' && (SLOT[k].areas || []).includes(area) && index[k] && index[k].file && !custom[k]);
-    return loadSlots(index, slots, onProgress);
+    const n = await loadSlots(index, slots, onProgress);
+    if (slots.some((k) => !custom[k])) delete areaLoads[area];
+    return n;
   })());
 }
 export const setLoaded = (set) => !!setLoads[set];

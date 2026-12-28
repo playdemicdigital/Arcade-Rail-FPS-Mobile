@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version shows up as soon as you are online;
 // the cache is only the fallback. Bump VERSION when you publish changed files.
-const VERSION = 'rivetgulch-v6';
+const VERSION = 'rivetgulch-v7';
 const CORE = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'models/index.json',
   'js/main.js', 'js/config.js', 'js/ctx.js', 'js/util.js', 'js/build.js', 'js/world.js', 'js/models.js', 'js/entities.js',
   'js/player.js', 'js/fx.js', 'js/hud.js', 'js/input.js', 'js/ui.js', 'js/store.js', 'js/audio.js', 'js/tune.js', 'js/dev.js', 'js/shop.js',
@@ -19,7 +19,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(req).then((res) => {
       if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {}); }
+      if (res && res.status >= 500) return caches.match(req, { ignoreSearch: true }).then((hit) => hit || res);        // the host is having a bad moment: use the saved copy if there is one
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html')))
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())))        // only a page load falls back to the game's page
   );
 });
