@@ -416,11 +416,14 @@ export function loadArea(area, onProgress) {
 }
 export const setLoaded = (set) => !!setLoads[set];
 // Fetch a campaign's model files without building them, so the offline cache holds them before they are needed.
+// Files the cache already holds are skipped; that covers scenery for places not visited yet as well.
 export async function warmSet(set) {
   const index = await getIndex();
   for (const k of Object.keys(index)) {
-    if (setLoads[set]) return;
-    if (SLOT[k] && (SLOT[k].set || 'west') === set && index[k] && index[k].file) await fetch('models/' + index[k].file).then((r) => r.arrayBuffer()).catch(() => {});
+    if (!(SLOT[k] && (SLOT[k].set || 'west') === set && index[k] && index[k].file)) continue;
+    const url = 'models/' + index[k].file;
+    try { if (self.caches && await caches.match(url)) continue; } catch (e) { /* no cache storage here */ }
+    await fetch(url).then((r) => r.arrayBuffer()).catch(() => {});
   }
 }
 export async function restoreShipped(slot) {
