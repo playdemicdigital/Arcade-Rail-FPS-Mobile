@@ -30,6 +30,10 @@ function render() {
       <button class="btn small" data-act="win"${on}>Win this stage</button>
     </div>
     <div class="devacts">
+      <button class="btn small" data-act="cash">Give $50,000</button>
+      <button class="btn small" data-act="resetShop">Reset cash and purchases</button>
+    </div>
+    <div class="devacts">
       <button class="btn small" data-act="copy">Copy changed values</button>
       <button class="btn small" data-act="resetTab">Reset this tab</button>
       <button class="btn small" data-act="resetAll">Reset everything</button>
@@ -60,6 +64,8 @@ async function act(name) {
   if (name === 'resetAll') { resetTune(); for (const s of SCHEMA) api.changed(s.k); render(); toast('Every value is back to its default.'); return; }
   if (name === 'resetTab') { for (const s of SCHEMA) if (s.tab === tab) { TUNE[s.k] = s.def; api.changed(s.k); } saveTune(); render(); toast(`${tab} is back to its defaults.`); return; }
   if (name === 'gt' || name === 'sg') { api.give(name); toast('Gun handed over.'); return; }
+  if (name === 'cash') { api.cash(50000); toast('$50,000 added.'); return; }
+  if (name === 'resetShop') { api.resetShop(); toast('Cash, guns, upgrades and armor are back to the start.'); return; }
   if (name === 'win') { close(); api.win(); return; }
   api[name](); toast({ clearFight: 'Fight cleared.', skipFight: 'Skipped ahead.', heal: 'Health refilled.' }[name] || 'Done.');
 }

@@ -16,17 +16,37 @@ When you publish changed files, bump `VERSION` in `sw.js`.
 | File | What it holds |
 | --- | --- |
 | `js/config.js` | Guns, enemy behaviours, the two campaigns and their casts (`SETS`), stages and their waves, the look of each stage, model slots and their Tripo prompts. |
+| `js/shop.js` | The Armory's rules: what is owned, what each gun does after upgrades, prices and buying. |
 | `js/tune.js` | Every value the developer panel can change, with its range and default. |
 | `js/dev.js` | The developer panel itself. |
 | `js/main.js` | Start-up, the frame loop, and the director that walks you from fight to fight. |
 | `js/world.js` | Renderer, the rail, and the scenery generators (town, mine, canyon, port, city, garage and subway). |
 | `js/entities.js` | Enemies, bosses, thrown explosives, barrels, tin cans, supply crates, and hit detection. |
-| `js/player.js` | Camera, aiming, aim zoom and aim assist, guns. |
+| `js/player.js` | Camera, aiming, aim zoom and aim assist, guns, switching, muzzle smoke and shell ejection, armor. |
 | `js/models.js` | Built-in stand-in models and the GLB loader. |
 | `js/hud.js`, `js/ui.js`, `js/input.js` | In-game display, menus, touch controls. |
 | `js/fx.js`, `js/audio.js` | Particles and synthesized sound. |
 | `models/` | The Tripo models, one base64 text file per slot, listed in `models/index.json`. |
 | `posters/` | Portraits for the stage posters. |
+
+## Cash, the Armory and guns
+
+Clearing a stage pays its bounty as cash (a failed stage pays nothing). Cash is spent in the Armory, reached from
+the title screen, the stage select and the result screen:
+
+- **Guns.** Each campaign has three. The sidearm (Six-Shooter, Pistol) is free; the Scattergun and Shotgun cost
+  $30,000 and the Rattler and SMG $75,000. Every owned gun comes into the stage: the gun marked Equipped is in your
+  hands at the start, and the SWAP button (or Q on a keyboard) cycles through the rest. Each gun keeps its own magazine.
+- **Upgrades**, per gun, five levels each: Damage (+20% a level), Reload speed (15% quicker a level) and Magazine size.
+- **Armor**, up to four points, shared by both campaigns. Each point soaks up one hit before a heart is lost, and they
+  are refilled at the start of every stage.
+
+Supply crates hold health or a cash bonus. Prices, upgrade steps and gun numbers are in `WEAPONS` and `SHOP` in
+`js/config.js`; the rules are in `js/shop.js`. Progress is kept in the browser's storage (`rivetgulch.v1`).
+
+Firing leaves a puff of smoke at the muzzle and throws a 3D spent case out of the right-hand side. The Six-Shooter and
+the break-action Scattergun keep their empties until they are reloaded, then drop them all. The pump Shotgun ejects a
+moment after the shot.
 
 ## Developer panel
 

@@ -1,9 +1,9 @@
 // The in-game display: hearts, bounty, ammo and stage progress as page elements,
 // plus a 2D canvas over the 3D view for the crosshair, attack warnings and floating bounty numbers.
-import { WEAPONS, stageNo } from './config.js';
+import { WEAPONS, SHOP, stageNo } from './config.js';
 import { TUNE } from './tune.js';
 import { G } from './ctx.js';
-import { P, toScreen, magOf, reloadSpan } from './player.js';
+import { P, toScreen, magOf, reloadSpan, nextGun } from './player.js';
 import { E } from './entities.js';
 import { FX } from './fx.js';
 import { W } from './world.js';
@@ -13,13 +13,13 @@ import * as THREE from '../vendor/three.module.min.js';
 const $ = (id) => document.getElementById(id);
 let cv, g, dpr = 1, vw = 0, vh = 0;
 const el = {};
-const last = { hp: -1, hearts: -1, score: -1, mult: -1, ammo: -1, mag: -1, weapon: '', reloading: null, stop: -2, boss: -1 };
+const last = { hp: -1, hearts: -1, armor: -1, armorMax: -1, score: -1, mult: -1, ammo: -1, mag: -1, weapon: '', next: '', reloading: null, stop: -2, boss: -1 };
 const sp = { x: 0, y: 0 }, _t = new THREE.Vector3();
 let hitMark = 0, hitKind = 0, hurtT = 0, hurtAng = 0, calloutTimer = 0, hintTimer = 0;
 
 export function initHud() {
   cv = $('fx'); g = cv.getContext('2d');
-  for (const id of ['hud', 'hearts', 'wName', 'ammo', 'stageName', 'railFill', 'railPips', 'score', 'mult', 'bossBar', 'bossName', 'bossFill', 'callout', 'hint', 'vignette', 'btnReload']) el[id] = $(id);
+  for (const id of ['hud', 'hearts', 'wName', 'ammo', 'stageName', 'railFill', 'railPips', 'score', 'mult', 'bossBar', 'bossName', 'bossFill', 'callout', 'hint', 'vignette', 'btnReload', 'btnSwap', 'swapName', 'armor']) el[id] = $(id);
   resizeHud();
 }
 
@@ -35,7 +35,7 @@ export function showHud(on) { el.hud.hidden = !on; document.body.classList.toggl
 export function setupHud(def, layout, idx) {
   el.stageName.textContent = `${stageNo(idx) + 1} · ${def.name}`;
   el.railPips.innerHTML = layout.stops.map((s) => `<i style="left:${(s.s / layout.end) * 100}%" class="${s.def.boss ? 'boss' : ''}"></i>`).join('');
-  for (const k of Object.keys(last)) last[k] = k === 'weapon' ? '' : -3;
+  for (const k of Object.keys(last)) last[k] = k === 'weapon' || k === 'next' ? '' : -3;
   last.reloading = null;
   el.callout.className = ''; el.hint.className = '';
   hitMark = 0; hurtT = 0;
@@ -48,8 +48,8 @@ export function callout(text, secs, small) {
 }
 export function hint(text, secs) { el.hint.textContent = text; el.hint.className = 'show'; hintTimer = secs || 4; }
 export function markHit(kind) { hitMark = 0.16; hitKind = kind; }
-export function markHurt(from) {
-  el.vignette.className = 'hit';
+export function markHurt(from, guarded) {
+  el.vignette.className = guarded ? 'guard' : 'hit';
   requestAnimationFrame(() => requestAnimationFrame(() => { el.vignette.className = P.hp <= 2 ? 'low' : ''; }));
   hurtT = 0.9;
   if (from) { const s = toScreen(from, sp); hurtAng = s ? Math.atan2(s.y - vh / 2, s.x - vw / 2) : Math.PI / 2; }
@@ -59,19 +59,24 @@ export function popMult() { el.mult.classList.remove('pop'); void el.mult.offset
 function syncDom(mult) {
   if (TUNE.hearts !== last.hearts) { last.hearts = TUNE.hearts; last.hp = -1; let h = ''; for (let i = 0; i < TUNE.hearts; i++) h += '<i></i>'; el.hearts.innerHTML = h; }
   if (P.hp !== last.hp) { last.hp = P.hp; [...el.hearts.children].forEach((n, i) => n.classList.toggle('off', i >= P.hp)); }
+  if (P.armor !== last.armor || P.armorMax !== last.armorMax) {
+    last.armor = P.armor; last.armorMax = P.armorMax;
+    let h = ''; for (let i = 0; i < P.armorMax; i++) h += `<i class="${i < P.armor ? '' : 'off'}"></i>`;
+    el.armor.innerHTML = h; el.armor.hidden = !P.armorMax;
+  }
   const sc = Math.round(G.stats.score);
   if (sc !== last.score) { last.score = sc; el.score.textContent = money(sc); }
   if (mult !== last.mult) { last.mult = mult; el.mult.textContent = 'x' + mult; el.mult.classList.toggle('hot', mult > 1); }
-  const w = WEAPONS[P.weapon], reloading = P.reloadT > 0, mag = magOf(w);
+  const w = WEAPONS[P.weapon], reloading = P.reloadT > 0, mag = magOf(P.weapon);
+  const nx = nextGun() || '';
+  if (nx !== last.next) { last.next = nx; el.btnSwap.hidden = !nx; el.swapName.textContent = nx ? WEAPONS[nx].label : ''; }
   if (P.weapon !== last.weapon || P.ammo !== last.ammo || reloading !== last.reloading || mag !== last.mag) {
     last.weapon = P.weapon; last.ammo = P.ammo; last.reloading = reloading; last.mag = mag;
     el.wName.textContent = w.label;
-    if (w.mag && mag <= 18) { let h = ''; for (let i = 0; i < mag; i++) h += `<i class="${i < P.ammo ? '' : 'off'}"></i>`; el.ammo.innerHTML = h; }
-    else if (w.mag) el.ammo.textContent = `${P.ammo} / ${mag}`;
-    else el.ammo.textContent = P.ammo;
+    if (mag <= 18) { let h = ''; for (let i = 0; i < mag; i++) h += `<i class="${i < P.ammo ? '' : 'off'}"></i>`; el.ammo.innerHTML = h; }
+    else el.ammo.textContent = `${P.ammo} / ${mag}`;
     el.ammo.classList.toggle('reloading', reloading);
-    el.btnReload.classList.toggle('need', !!w.mag && P.ammo === 0 && !reloading);
-    el.btnReload.style.visibility = w.mag ? '' : 'hidden';
+    el.btnReload.classList.toggle('need', P.ammo === 0 && !reloading);
   }
   if (G.stopIdx !== last.stop) { last.stop = G.stopIdx; [...el.railPips.children].forEach((n, i) => n.classList.toggle('done', i < G.stopIdx || G.phase === 'outro' || G.phase === 'done')); }
   el.railFill.style.width = clamp((G.railS / G.layout.end) * 100, 0, 100) + '%';
@@ -86,7 +91,7 @@ function syncDom(mult) {
 function ring(x, y, r, k, col, lw) { g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); }
 
 // Label over a supply crate: what is inside.
-const crateLabel = (item) => (item === 'hp' ? [(G.set ? G.set.hp : 'Health').toUpperCase(), '#39c5b0'] : [(G.set ? WEAPONS[G.set.weapons[item]].label : 'GUN').toUpperCase(), '#ffc247']);
+const crateLabel = (item) => (item === 'hp' ? [(G.set ? G.set.hp : 'Health').toUpperCase(), '#39c5b0'] : ['CASH ' + money(SHOP.cashCrate[item] || 0), '#ffc247']);
 
 export function drawHud(dt, mult) {
   syncDom(mult);
@@ -173,7 +178,7 @@ export function drawHud(dt, mult) {
     g.fillStyle = col; g.beginPath(); g.arc(x, y, 2.2 * unit, 0, 7); g.fill();
     if (lock) ring(x, y, 19 * unit, 1, 'rgba(255,90,58,0.7)', 1.5 * unit);
     const w = WEAPONS[P.weapon];
-    if (P.reloadT > 0 && w.mag) ring(x, y, 24 * unit, 1 - P.reloadT / reloadSpan(), '#ffc247', 3.5 * unit);
+    if (P.reloadT > 0) ring(x, y, 24 * unit, 1 - P.reloadT / reloadSpan(), '#ffc247', 3.5 * unit);
     if (hitMark > 0) {
       hitMark -= dt;
       const s = (hitKind ? 15 : 11) * unit, o = 6 * unit;

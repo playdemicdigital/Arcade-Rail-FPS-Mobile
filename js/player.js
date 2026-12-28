@@ -1,6 +1,6 @@
 // The player: walking the rail, aiming with the stick, zooming in while aiming, the guns and taking hits.
 import * as THREE from '../vendor/three.module.min.js';
-import { CFG, WEAPONS } from './config.js';
+import { CFG, WEAPONS, THEMES } from './config.js';
 import { TUNE } from './tune.js';
 import { makeModel, onModelsChanged } from './models.js';
 import { W } from './world.js';
@@ -8,11 +8,12 @@ import { FX } from './fx.js';
 import { sfx } from './audio.js';
 import { G } from './ctx.js';
 import { save } from './store.js';
+import { equipped, ownedIn, gunDamage, gunReload, gunMag } from './shop.js';
 import { castShot, nearestToRay, damage } from './entities.js';
 import { clamp, damp, lerp, angDiff, rand, smooth } from './util.js';
 
 const V = THREE.Vector3;
-const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _ndc = new THREE.Vector2();
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _f = new V(), _ndc = new THREE.Vector2();
 const ray = new THREE.Raycaster();
 const RAD = Math.PI / 180;
 
@@ -23,13 +24,23 @@ export const P = {
   ads: 0,                           // 0 hip, 1 fully zoomed in
   yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0,
   hover: null, onTarget: false, spinV: 0, fired: 0,
+  mags: {},                         // rounds left in each gun that has been put away
+  armor: 0, armorMax: 0,            // armor points left, and how many the stage started with
+  swapT: 0, swapTo: null,           // switching guns: time left, and the gun being drawn
+  heat: 0, wispT: 0,                // a barrel that has just fired keeps smoking for a moment
+  vel: new V(), smoke: new THREE.Color(0xd6d0c6),
   rig: null, aimer: null, kickG: null, gun: null, muzzle: null,
 };
 
-// The campaign's sidearm, and the size of a gun's load after the developer multipliers.
-const baseWeapon = () => (G.set ? G.set.weapons.base : 'revolver');
-export const magOf = (w) => (w.mag ? Math.max(1, Math.round(w.mag * TUNE.magSize)) : 0);
-const loadOf = (w) => (w.mag ? magOf(w) : Math.max(1, Math.round(w.ammo * TUNE.pickupAmmo)));
+// A gun's magazine after its upgrades and the developer multiplier; the campaign being played; the guns owned in it.
+export const magOf = (id) => Math.max(1, Math.round(gunMag(id) * TUNE.magSize));
+const setKey = () => (G.def && G.def.set) || 'west';
+// The gun the switch button would draw next, or null with only one gun owned.
+export function nextGun() {
+  const mine = ownedIn(setKey());
+  if (mine.length < 2 && mine[0] === P.weapon) return null;
+  return mine[(mine.indexOf(P.weapon) + 1) % mine.length];
+}
 
 export function initPlayer() {
   P.rig = new THREE.Group(); P.aimer = new THREE.Group(); P.kickG = new THREE.Group(); P.muzzle = new THREE.Object3D();
@@ -48,12 +59,26 @@ export function setWeapon(name, keepAmmo) {
   const mz = P.gun.muzzle || [0, 0.05, 0.5];
   P.muzzle.position.set(mz[0], mz[1], mz[2]);
   P.gun.root.add(P.muzzle);
-  if (!keepAmmo) { P.ammo = loadOf(w); P.reloadT = 0; P.autoReload = 0; }
+  if (!keepAmmo) { P.ammo = magOf(name); P.reloadT = 0; P.autoReload = 0; }
+}
+// Put a gun in the player's hands with the rounds it had when it was put away.
+export function drawGun(name) {
+  if (!WEAPONS[name]) return;
+  if (name !== P.weapon) P.mags[P.weapon] = P.ammo;
+  const had = name === P.weapon ? P.ammo : P.mags[name];
+  setWeapon(name, true);
+  P.ammo = had == null ? magOf(name) : Math.min(had, magOf(name));
+  P.reloadT = 0; P.autoReload = P.ammo <= 0 ? 0.2 : 0; P.cd = Math.max(P.cd, 0.08);
 }
 
 export function resetPlayer() {
   P.hp = TUNE.hearts; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.ads = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
-  setWeapon(baseWeapon());
+  P.mags = {}; P.swapT = 0; P.swapTo = null; P.heat = 0; P.vel.set(0, 0, 0);
+  P.armor = P.armorMax = save.armor | 0;
+  setWeapon(equipped(setKey()));
+  // Muzzle smoke is unlit, so it is toned down to suit a dark stage.
+  const th = G.def && THEMES[G.def.theme];
+  P.smoke.set(0xd6d0c6).multiplyScalar(clamp(0.3 + 0.45 * (th && th.hemi ? th.hemi[2] : 1.4), 0.5, 1));
   const p = W.at(1, 0, 0, _a), q = W.at(0, 0, 0, _b);
   P.yaw = Math.atan2(-(p.x - q.x), -(p.z - q.z));
 }
@@ -69,7 +94,9 @@ export function updateCamera(dt, lookS, lookY, pace, aiming) {
   const cam = W.camera;
   P.speed = damp(P.speed, pace, 5, dt);
   P.bob += dt * P.speed * 9.6;
+  _e.copy(cam.position);
   W.at(G.railS, 0, CFG.eye + Math.sin(P.bob * 2) * 0.045 * P.speed * TUNE.headBob, cam.position);
+  if (dt > 0) { P.vel.copy(cam.position).sub(_e).divideScalar(dt); P.vel.y = 0; if (P.vel.lengthSq() > 144) P.vel.set(0, 0, 0); }      // how fast the player is moving, for smoke
   W.at(lookS, 0, lookY, _a);
   const want = Math.atan2(-(_a.x - cam.position.x), -(_a.z - cam.position.z));
   P.yaw += angDiff(P.yaw, want) * Math.min(1, dt * 3.2);
@@ -175,35 +202,104 @@ function finishAim() {
 }
 
 // ---------- guns ----------
-function startReload() {
-  const w = WEAPONS[P.weapon];
-  if (!w.mag || P.reloadT > 0 || P.ammo >= magOf(w)) return;
-  P.reloadT = w.reload * TUNE.reloadTime; P.autoReload = 0;
-  sfx.reload();
+export const reloadSpan = () => gunReload(P.weapon) * TUNE.reloadTime;
+
+// Where a spent case leaves the gun, in the camera's space.
+function portPos(out) {
+  const mz = P.gun.muzzle || [0, 0.05, 0.5];
+  P.gun.root.localToWorld(out.set(-0.02, mz[1] + 0.012, mz[2] * 0.36));
+  return W.camera.worldToLocal(out);
 }
-export const reloadSpan = () => (WEAPONS[P.weapon].reload || 1) * TUNE.reloadTime;
+// Throw one case out of the right-hand side: right and up, a little back towards the shooter.
+function ejectShell(w, wait) {
+  const sh = w.shell;
+  if (!sh || !TUNE.shells) return;
+  const k = TUNE.shellKick, z = TUNE.shellSize;
+  portPos(_e);
+  _f.set(rand(0.7, 1.3) * k, rand(1.7, 2.5) * k, rand(0.05, 0.35) * k);       // up and over, so it clears the gun before it drops
+  FX.shell(sh.kind, _e, _f, sh.len * z, sh.r * z, wait || 0);
+}
+// A revolver or a break-action keeps its empties until it is reloaded, then drops them all at once.
+function dumpShells(w, n) {
+  const sh = w.shell;
+  if (!sh || !TUNE.shells) return;
+  const z = TUNE.shellSize;
+  for (let i = 0; i < n; i++) {
+    portPos(_e); _e.x += rand(-0.012, 0.012); _e.y += rand(-0.01, 0.01);
+    _f.set(rand(-0.25, 0.6), rand(0.2, 0.9), rand(0.1, 0.6)).multiplyScalar(TUNE.shellKick);
+    FX.shell(sh.kind, _e, _f, sh.len * z, sh.r * z, 0.1 + i * 0.035);
+  }
+}
+
+// Smoke at the muzzle. It carries the player's own speed, so it hangs by the barrel instead of rushing past the camera.
+function muzzleSmoke(w, at, dir) {
+  const k = TUNE.muzzleSmoke;
+  if (k <= 0) return;
+  const n = w.smoke || (w.delay < 0.1 ? 1 : 2), big = w.flash ? 1.6 : 1;
+  for (let i = 0; i < n; i++) {
+    _f.copy(P.vel).addScaledVector(dir, rand(0.5, 1.3) * (1 + i * 0.7));
+    _f.x += rand(-0.2, 0.2); _f.y += rand(0.25, 0.6); _f.z += rand(-0.2, 0.2);
+    FX.puff(_c.copy(at).addScaledVector(dir, 0.04 + i * 0.07), { color: P.smoke, size: rand(0.07, 0.11) * big, grow: rand(3.6, 5.2), life: rand(0.45, 0.85), alpha: Math.min(0.75, 0.34 * k), vel: _f });
+  }
+}
+
+function startReload() {
+  const w = WEAPONS[P.weapon], mag = magOf(P.weapon);
+  if (P.reloadT > 0 || P.swapT > 0 || P.ammo >= mag) return;
+  P.reloadT = reloadSpan(); P.autoReload = 0;
+  sfx.reload();
+  if (w.shell && w.shell.on === 'reload') dumpShells(w, Math.min(mag - P.ammo, 12));
+}
+
+// Switch to the next gun owned. The gun in hand drops out of view, and the next one comes up with the rounds it had.
+function startSwap() {
+  const to = nextGun();
+  if (!to || P.swapT > 0) return;
+  P.swapTo = to; P.swapT = Math.max(0.05, TUNE.swapTime); P.reloadT = 0; P.autoReload = 0;
+  sfx.swap();
+}
 
 export function updateWeapon(dt, input, canShoot) {
-  const w = WEAPONS[P.weapon];
   P.cd -= dt; P.inv -= dt; P.fired = Math.max(0, P.fired - dt);
-  if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) P.ammo = magOf(w); }
+  if (input.swap) { input.swap = false; if (canShoot) startSwap(); }
+  let lower = 0;                      // 0 gun up .. 1 gun down out of view
+  if (P.swapT > 0) {
+    const span = Math.max(0.05, TUNE.swapTime);
+    P.swapT -= dt;
+    if (P.swapTo && P.swapT <= span / 2) { drawGun(P.swapTo); P.swapTo = null; }
+    lower = Math.sin(Math.PI * clamp(1 - P.swapT / span, 0, 1));
+  }
+  const w = WEAPONS[P.weapon];
+  if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) P.ammo = magOf(P.weapon); }
   if (P.autoReload > 0) { P.autoReload -= dt; if (P.autoReload <= 0) startReload(); }
   if (input.reload) { input.reload = false; if (canShoot) startReload(); }
-  if (input.fire && canShoot && P.cd <= 0 && P.reloadT <= 0) {
-    if (P.ammo > 0) fire(w); else if (w.mag) startReload();
+  if (input.fire && canShoot && P.cd <= 0 && P.reloadT <= 0 && P.swapT <= 0) {
+    if (P.ammo > 0) fire(w); else startReload();
   }
-  // Recoil, reload flourish and spinning barrels.
-  const span = reloadSpan(), rl = w.mag && P.reloadT > 0 ? 1 - P.reloadT / span : 0, kick = w.kick * TUNE.recoil;
-  P.kickG.rotation.x = -P.kick * 0.2 * kick + (rl ? -Math.sin(rl * Math.PI) * 0.9 : 0);
+  // A barrel that has just been fired trails a thin wisp of smoke once the shooting stops.
+  P.heat = Math.max(0, P.heat - dt * 0.8);
+  if (P.heat > 0.22 && P.fired <= 0 && TUNE.muzzleSmoke > 0 && !lower) {
+    P.wispT -= dt;
+    if (P.wispT <= 0) {
+      P.wispT = 0.07;
+      P.muzzle.getWorldPosition(_b);
+      _f.copy(P.vel); _f.x += rand(-0.08, 0.08); _f.y += rand(0.35, 0.6); _f.z += rand(-0.08, 0.08);
+      FX.puff(_b, { color: P.smoke, size: 0.035, grow: 4, life: 0.6, alpha: Math.min(0.5, 0.2 * TUNE.muzzleSmoke * Math.min(1, P.heat)), vel: _f });
+    }
+  }
+  // Recoil, reload flourish, switching and spinning barrels.
+  const span = reloadSpan(), rl = P.reloadT > 0 ? 1 - P.reloadT / span : 0, kick = w.kick * TUNE.recoil;
+  P.kickG.rotation.x = -P.kick * 0.2 * kick + (rl ? -Math.sin(rl * Math.PI) * 0.9 : 0) + lower * 0.9;
   P.kickG.rotation.z = rl ? Math.sin(rl * Math.PI) * 0.5 : 0;
   P.kickG.position.z = -P.kick * 0.05 * kick;
-  P.kickG.position.y = rl ? -Math.sin(rl * Math.PI) * 0.06 : 0;
+  P.kickG.position.y = (rl ? -Math.sin(rl * Math.PI) * 0.06 : 0) - lower * 0.34;
   P.spinV = w.spin ? damp(P.spinV, P.fired > 0 ? 32 : 0, 6, dt) : rl ? 26 : 0;
   P.gun.pose(dt, { spin: P.spinV, t: G.t });
 }
 
 function fire(w) {
   P.cd = w.delay / TUNE.fireRate; P.kick = 1; P.fired = 0.15;
+  P.heat = Math.min(1.6, P.heat + 0.16 + w.delay * 1.5);
   if (!TUNE.infAmmo) P.ammo--;
   ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
   const o = ray.ray.origin;
@@ -211,7 +307,7 @@ function fire(w) {
   const lv = save.settings.assist, near = lv ? nearestToRay(o, _d, TUNE.shotSnap * RAD * (lv === 2 ? 1.8 : 1) * w.assist) : null;
   if (near) _d.copy(near.dir);
   P.muzzle.getWorldPosition(_b);
-  const spread = w.spread * TUNE.spread, dmg = w.dmg * TUNE.damage;
+  const spread = w.spread * TUNE.spread, dmg = gunDamage(P.weapon) * TUNE.damage;
   let hit = false, crit = false, killed = false;
   for (let i = 0; i < w.pellets; i++) {
     _c.copy(_d);
@@ -228,21 +324,23 @@ function fire(w) {
     }
   }
   FX.puff(_b, { flash: true, color: 0xffd28a, size: w.flash || 0.34, grow: 1.3, life: 0.05 });
+  muzzleSmoke(w, _b, _d);
+  if (w.shell && w.shell.on === 'fire') ejectShell(w, w.shell.delay);
   FX.light(_b, 0xffc27a, 55);
   FX.shake(0.05 * w.kick * TUNE.recoil);
   (sfx[w.sfx] || sfx.shot)();
   G.hooks.shot(hit, crit, killed, w.weight || 1);
-  if (P.ammo <= 0) {
-    if (w.mag) P.autoReload = 0.12;
-    else { setWeapon(baseWeapon()); G.hooks.callout('OUT OF AMMO', 0.8); }
-  }
+  if (P.ammo <= 0) P.autoReload = 0.12;
 }
 
+// A hit on the player. Armor soaks it up first. Returns the hearts lost, or -1 if the hit did not land.
 export function hurt(n) {
-  if (P.inv > 0 || P.hp <= 0 || TUNE.god) return false;
+  if (P.inv > 0 || P.hp <= 0 || TUNE.god) return -1;
+  const soak = Math.min(P.armor, n);
+  P.armor -= soak; n -= soak;
   P.hp = Math.max(0, P.hp - n); P.inv = TUNE.mercy;
-  FX.shake(0.9); sfx.hurt();
-  return true;
+  FX.shake(n ? 0.9 : 0.5); (n ? sfx.hurt : sfx.armor)();
+  return n;
 }
 
 // A point in the world as screen pixels, for the 2D overlay. Returns null when it is behind the camera.

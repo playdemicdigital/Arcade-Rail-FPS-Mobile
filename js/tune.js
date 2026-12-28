@@ -29,11 +29,15 @@ export const SCHEMA = [
   { k: 'fireRate', tab: 'Guns', label: 'Fire rate', unit: 'x', min: 0.4, max: 3, step: 0.05, def: 1 },
   { k: 'reloadTime', tab: 'Guns', label: 'Reload time', unit: 'x', min: 0.2, max: 2.5, step: 0.05, def: 1 },
   { k: 'damage', tab: 'Guns', label: 'Bullet damage', unit: 'x', min: 0.5, max: 5, step: 0.1, def: 1 },
-  { k: 'magSize', tab: 'Guns', label: 'Sidearm magazine size', unit: 'x', min: 0.5, max: 3, step: 0.1, def: 1 },
-  { k: 'pickupAmmo', tab: 'Guns', label: 'Ammo in a picked-up gun', unit: 'x', min: 0.5, max: 4, step: 0.1, def: 1 },
+  { k: 'magSize', tab: 'Guns', label: 'Magazine size', unit: 'x', min: 0.5, max: 3, step: 0.1, def: 1 },
+  { k: 'swapTime', tab: 'Guns', label: 'Time to switch guns', unit: 's', min: 0.1, max: 1, step: 0.02, def: 0.32 },
   { k: 'spread', tab: 'Guns', label: 'Bullet spread', unit: 'x', min: 0, max: 3, step: 0.05, def: 1 },
   { k: 'recoil', tab: 'Guns', label: 'Recoil kick', unit: 'x', min: 0, max: 3, step: 0.05, def: 1 },
   { k: 'infAmmo', tab: 'Guns', label: 'Never run out of ammo', type: 'bool', def: false },
+  { k: 'muzzleSmoke', tab: 'Guns', label: 'Muzzle smoke', unit: 'x', min: 0, max: 3, step: 0.1, def: 1, help: '0 turns it off.' },
+  { k: 'shells', tab: 'Guns', label: 'Spent shells fly out', type: 'bool', def: true },
+  { k: 'shellSize', tab: 'Guns', label: 'Shell size', unit: 'x', min: 0.5, max: 3, step: 0.1, def: 1.5, help: 'Real size is 1. A little bigger reads better on a phone.' },
+  { k: 'shellKick', tab: 'Guns', label: 'How hard shells are thrown', unit: 'x', min: 0.3, max: 2.5, step: 0.05, def: 1 },
 
   { k: 'windup', tab: 'Enemies', label: 'Wind-up before they shoot', unit: 'x', min: 0.25, max: 3, step: 0.05, def: 1, help: 'Lower makes every enemy fire sooner.' },
   { k: 'cooldown', tab: 'Enemies', label: 'Pause between their shots', unit: 'x', min: 0.1, max: 3, step: 0.05, def: 1 },
@@ -49,11 +53,14 @@ export const SCHEMA = [
   { k: 'mercy', tab: 'Player', label: 'Safe time after a hit', unit: 's', min: 0, max: 3, step: 0.05, def: 0.9 },
   { k: 'heal', tab: 'Player', label: 'Health pickup restores', unit: 'hearts', min: 1, max: 6, step: 1, def: 2 },
   { k: 'streakStep', tab: 'Player', label: 'Hits in a row per bounty multiplier', min: 2, max: 12, step: 1, def: 4 },
+  { k: 'cashRate', tab: 'Player', label: 'Cash paid for a cleared stage', unit: 'x', min: 0, max: 5, step: 0.1, def: 1, help: 'Times the stage bounty.' },
+  { k: 'priceMul', tab: 'Player', label: 'Armory prices', unit: 'x', min: 0.1, max: 3, step: 0.1, def: 1 },
 
   { k: 'timeScale', tab: 'Debug', label: 'Game speed', unit: 'x', min: 0.1, max: 2, step: 0.05, def: 1 },
   { k: 'showFps', tab: 'Debug', label: 'Show frames per second', type: 'bool', def: false },
   { k: 'showHits', tab: 'Debug', label: 'Show hit zones', type: 'bool', def: false },
   { k: 'unlockAll', tab: 'Debug', label: 'Unlock every stage', type: 'bool', def: false },
+  { k: 'ownAll', tab: 'Debug', label: 'Own every gun', type: 'bool', def: false },
 ];
 
 export const TUNE = {};

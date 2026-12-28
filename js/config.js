@@ -10,16 +10,40 @@ export const CFG = {
   tail: 7,           // walk-out after the last fight
 };
 
-// Guns. A set's sidearm never runs dry; the others are pickups with a fixed load.
-// sfx: which sound it makes. weight: how much one shot counts towards accuracy (sprayed guns count less).
+// Guns. Every gun has a magazine and reloads from an endless reserve. A campaign's sidearm is free; the others are bought in the Armory.
+// sfx: which sound it makes. weight: how much one shot counts towards accuracy and the streak (sprayed guns count less).
+// price: cost to unlock. magStep: rounds added by each Magazine upgrade.
+// shell: the spent case it throws out. kind brass | shot, len and r in metres, on fire | reload (revolvers and break-actions
+// drop their empties when reloaded), delay in seconds after the shot (a pump is worked after firing).
 export const WEAPONS = {
-  revolver: { label: 'Six-Shooter', slot: 'revolver', mag: 6, delay: 0.23, reload: 0.85, pellets: 1, spread: 0, dmg: 1, kick: 1.0, assist: 1.0, sfx: 'shot' },
-  scatter:  { label: 'Scattergun',  slot: 'scattergun', ammo: 10, delay: 0.5, pellets: 8, spread: 0.055, dmg: 1, kick: 2.2, assist: 1.6, sfx: 'scatter', flash: 0.55 },
-  rattler:  { label: 'Rattler',     slot: 'rattler', ammo: 70, delay: 0.075, pellets: 1, spread: 0.012, dmg: 1, kick: 0.45, assist: 1.2, sfx: 'rattler', weight: 0.34, spin: true },
-  pistol:   { label: 'Pistol',      slot: 'pistol', mag: 15, delay: 0.15, reload: 1.0, pellets: 1, spread: 0.003, dmg: 1, kick: 0.8, assist: 1.0, sfx: 'pistol' },
-  shotgun:  { label: 'Shotgun',     slot: 'shotgun', ammo: 10, delay: 0.6, pellets: 8, spread: 0.05, dmg: 1, kick: 2.3, assist: 1.6, sfx: 'scatter', flash: 0.55 },
-  smg:      { label: 'SMG',         slot: 'smg', ammo: 90, delay: 0.068, pellets: 1, spread: 0.014, dmg: 1, kick: 0.4, assist: 1.2, sfx: 'smg', weight: 0.34 },
+  revolver: { label: 'Six-Shooter', slot: 'revolver', price: 0, mag: 6, magStep: 1, delay: 0.23, reload: 0.8, pellets: 1, spread: 0, dmg: 1.25, kick: 1.0, assist: 1.0, sfx: 'shot',
+              shell: { kind: 'brass', len: 0.03, r: 0.0058, on: 'reload' } },
+  scatter:  { label: 'Scattergun',  slot: 'scattergun', price: 30000, mag: 4, magStep: 1, delay: 0.5, reload: 1.4, pellets: 8, spread: 0.05, dmg: 0.85, kick: 2.2, assist: 1.6, sfx: 'scatter', flash: 0.55, smoke: 2,
+              shell: { kind: 'shot', len: 0.058, r: 0.0105, on: 'reload' } },
+  rattler:  { label: 'Rattler',     slot: 'rattler', price: 75000, mag: 60, magStep: 10, delay: 0.075, reload: 2.0, pellets: 1, spread: 0.011, dmg: 0.8, kick: 0.45, assist: 1.2, sfx: 'rattler', weight: 0.34, spin: true,
+              shell: { kind: 'brass', len: 0.034, r: 0.0062, on: 'fire' } },
+  pistol:   { label: 'Pistol',      slot: 'pistol', price: 0, mag: 15, magStep: 3, delay: 0.15, reload: 1.0, pellets: 1, spread: 0.003, dmg: 1, kick: 0.8, assist: 1.0, sfx: 'pistol',
+              shell: { kind: 'brass', len: 0.021, r: 0.0052, on: 'fire' } },
+  shotgun:  { label: 'Shotgun',     slot: 'shotgun', price: 30000, mag: 6, magStep: 1, delay: 0.55, reload: 1.7, pellets: 8, spread: 0.045, dmg: 0.85, kick: 2.3, assist: 1.6, sfx: 'scatter', flash: 0.55, smoke: 2,
+              shell: { kind: 'shot', len: 0.058, r: 0.0105, on: 'fire', delay: 0.24 } },
+  smg:      { label: 'SMG',         slot: 'smg', price: 75000, mag: 40, magStep: 8, delay: 0.068, reload: 1.4, pellets: 1, spread: 0.011, dmg: 0.8, kick: 0.4, assist: 1.2, sfx: 'smg', weight: 0.34,
+              shell: { kind: 'brass', len: 0.021, r: 0.0052, on: 'fire' } },
 };
+
+// The Armory. Upgrades are bought per gun, five levels each; cost is for the next level.
+//   dmg  each level adds 20% damage        rel  each level makes reloading 15% quicker       mag  each level adds the gun's magStep rounds
+// Armor is bought once for every gun: each point soaks up one hit, and they are refilled at the start of a stage.
+export const SHOP = {
+  levels: 5,
+  ups: [
+    { k: 'dmg', label: 'Damage', step: 0.2, cost: [4000, 8000, 13000, 19000, 26000] },
+    { k: 'rel', label: 'Reload speed', step: 0.15, cost: [3000, 6000, 10000, 15000, 21000] },
+    { k: 'mag', label: 'Magazine size', cost: [3000, 6000, 10000, 15000, 21000] },
+  ],
+  armor: { max: 4, cost: [8000, 16000, 26000, 40000] },
+  cashCrate: { sg: 1500, gt: 2500 },        // the two kinds of cash crate, in dollars
+};
+export const GUN_KEYS = ['base', 'sg', 'gt'];        // order of a campaign's guns
 
 // spheres: [x, y, z, radius, isWeakPoint]. y is measured from the feet (from the centre for the buzzard).
 export const ENEMIES = {
@@ -114,7 +138,7 @@ export const THEMES = {
 // Stages. Each stop is one fight.
 //   w     waves, cleared in order: g gunslinger, d buzzard, s sharpshooter, r fuse roller, h bruiser
 //   pre   what you pass on the walk in: c tin cans to shoot, d buzzards that chase you
-//   items tnt barrel, hp oil can (health), sg scattergun, gt rattler
+//   items tnt barrel, hp oil can (health), sg small cash crate, gt big cash crate
 //   turns bend of the path, in degrees, one per 22 m
 //   chargeMul stretches every robot's wind-up; maxChargers is how many may wind up at once; breather is the pause after any robot fires
 export const LEVELS = [
@@ -173,7 +197,7 @@ export const LEVELS = [
       { pre: '', boss: 'boss2', items: ['hp', 'gt', 'sg'] },
     ] },
 
-  // ---- Harbor City: g gunman, d attack drone, s marksman, r bomb rover, h juggernaut; sg shotgun, gt SMG ----
+  // ---- Harbor City: g gunman, d attack drone, s marksman, r bomb rover, h juggernaut ----
   { set: 'modern', face: 'gunman', name: 'Pier 9', breather: 0.7, outlaw: 'The Viper Cell', theme: 'portDusk', seed: 71, chargeMul: 1.2, maxChargers: 2,
     turns: [0, 10, -16, 12, -10, 14, -8],
     stops: [
@@ -253,13 +277,13 @@ export const SLOTS = [
     prompt: `Giant armored railroad-baron robot boss, full body, standing, facing front. Black steel boiler torso with gold trim and a round glowing furnace door in the chest, twin shoulder cannons, three smokestacks like a crown, purple cape. ${STYLE}.` },
   { id: 'revolver', label: 'Six-Shooter', role: 'Your starting gun', kind: 'gun', fit: 0.5,
     prompt: `Old west six-shooter revolver, polished steel with a walnut grip, long barrel, side view. ${STYLE}.` },
-  { id: 'scattergun', label: 'Scattergun', role: 'Pickup: wide blast', kind: 'gun', fit: 0.95,
+  { id: 'scattergun', label: 'Scattergun', role: 'Armory: wide blast', kind: 'gun', fit: 0.95,
     prompt: `Short double-barrel coach shotgun, blued steel barrels, wooden stock with brass tacks, side view. ${STYLE}.` },
-  { id: 'rattler', label: 'Rattler', role: 'Pickup: rapid fire', kind: 'gun', fit: 0.9,
+  { id: 'rattler', label: 'Rattler', role: 'Armory: rapid fire', kind: 'gun', fit: 0.9,
     prompt: `Hand-held gatling gun with six brass barrels, drum magazine underneath and a wooden handle, side view. ${STYLE}.` },
   { id: 'tnt', label: 'TNT barrel', role: 'Shoot it to blast robots', kind: 'prop', fit: 1.0,
     prompt: `Red wooden barrel with iron bands and TNT painted in white on the side, a short fuse on top. ${STYLE}.` },
-  { id: 'crate', label: 'Supply crate', role: 'Holds health or a gun', kind: 'prop', fit: 0.75,
+  { id: 'crate', label: 'Supply crate', role: 'Holds health or cash', kind: 'prop', fit: 0.75,
     prompt: `Small wooden supply crate with iron corners and a rope handle, a brass star badge on the front. ${STYLE}.` },
 
   // Harbor City. standin names the built-in model used if the GLB cannot load.
@@ -279,12 +303,12 @@ export const SLOTS = [
     prompt: `Black attack helicopter gunship in flight, tinted cockpit glass, stub wings with rocket pods, chin-mounted minigun, main rotor and tail rotor, red stripe on the tail. ${STYLE_M}.` },
   { id: 'pistol', set: 'modern', standin: 'revolver', label: 'Pistol', role: 'Your starting gun', kind: 'gun', fit: 0.42,
     prompt: `Modern semi-automatic 9mm pistol, matte black polymer frame, squared steel slide, textured grip, no markings, side view. ${STYLE_M}.` },
-  { id: 'shotgun', set: 'modern', standin: 'scattergun', label: 'Shotgun', role: 'Pickup: wide blast', kind: 'gun', fit: 0.95,
+  { id: 'shotgun', set: 'modern', standin: 'scattergun', label: 'Shotgun', role: 'Armory: wide blast', kind: 'gun', fit: 0.95,
     prompt: `Modern tactical pump-action shotgun, matte black, pistol grip, ribbed pump forend, short stock, no markings, side view. ${STYLE_M}.` },
-  { id: 'smg', set: 'modern', standin: 'rattler', label: 'SMG', role: 'Pickup: rapid fire', kind: 'gun', fit: 0.7,
+  { id: 'smg', set: 'modern', standin: 'rattler', label: 'SMG', role: 'Armory: rapid fire', kind: 'gun', fit: 0.7,
     prompt: `Compact modern submachine gun, matte black, short barrel, straight magazine, folding stock, small red-dot sight, no markings, side view. ${STYLE_M}.` },
   { id: 'fuelbarrel', set: 'modern', standin: 'tnt', label: 'Fuel drum', role: 'Shoot it to blast enemies', kind: 'prop', fit: 1.0,
     prompt: `Red steel fuel drum with a yellow flammable hazard stripe and a black cap, slightly dented. ${STYLE_M}.` },
-  { id: 'medcrate', set: 'modern', standin: 'crate', label: 'Supply crate', role: 'Holds health or a gun', kind: 'prop', fit: 0.7,
+  { id: 'medcrate', set: 'modern', standin: 'crate', label: 'Supply crate', role: 'Holds health or cash', kind: 'prop', fit: 0.7,
     prompt: `Military olive-green supply crate with metal latches, rope handles and a white medical cross on the front. ${STYLE_M}.` },
 ];

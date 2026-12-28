@@ -1,18 +1,19 @@
 // Sparks, scrap, smoke, tracers, flashes and the floating bounty numbers. Everything is pooled.
 import * as THREE from '../vendor/three.module.min.js';
-import { TEX } from './build.js';
+import { TEX, Batch } from './build.js';
 import { W } from './world.js';
 import { G } from './ctx.js';
 import { rand } from './util.js';
 
 const V = THREE.Vector3;
-const DN = 150, SN = 240, PN = 28, TN = 12;
+const DN = 150, SN = 240, PN = 52, TN = 12, HN = 26;       // debris, sparks, puffs, tracers, shells of each kind
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V(), _c = new THREE.Color(), _v = new V();
 
 export const FX = { shakeAmt: 0, popups: [] };
 let debris, dData = [], dI = 0;
 let sparks, sPos, sCol, sData = [], sI = 0;
 let puffs = [], pI = 0, tracers = [], tI = 0, flings = [];
+const shells = {};       // kind -> { mesh, data, i }
 
 FX.init = () => {
   debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), DN);
@@ -40,6 +41,42 @@ FX.init = () => {
     m.visible = false; W.scene.add(m);
     tracers.push({ m, life: 0, max: 0.08 });
   }
+  initShells();
+};
+
+// Spent cases. Real 3D cylinders, kept in the camera's own space so they stay with the gun as you walk.
+//   brass: a pistol or rifle case with a rim and a dark open mouth.   shot: a red shotgun hull on a brass base.
+function shellGeo(kind) {
+  const b = new Batch();
+  if (kind === 'shot') {
+    b.add('cyl', 1, 0.64, 1, 0, 0.18, 0, '#b3262b', { seg: 10 });
+    b.add('cyl', 1.03, 0.32, 1.03, 0, -0.3, 0, '#d2a24a', { seg: 10 });
+    b.add('cyl', 1.16, 0.06, 1.16, 0, -0.47, 0, '#b8862f', { seg: 10 });
+    b.add('cyl', 0.8, 0.02, 0.8, 0, 0.5, 0, '#5a1114', { seg: 10 });
+  } else {
+    b.add('cyl', 1, 0.92, 1, 0, 0.04, 0, '#d9a441', { seg: 10 });
+    b.add('cyl', 1.16, 0.08, 1.16, 0, -0.46, 0, '#b8862f', { seg: 10 });
+    b.add('cyl', 0.78, 0.02, 0.78, 0, 0.5, 0, '#2a1c0c', { seg: 10 });
+  }
+  return b.geometry();
+}
+function initShells() {
+  for (const kind of ['brass', 'shot']) {
+    const mesh = new THREE.InstancedMesh(shellGeo(kind), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2a12 }), HN);
+    mesh.frustumCulled = false;
+    _m.makeScale(0, 0, 0);
+    const data = [];
+    for (let i = 0; i < HN; i++) { mesh.setMatrixAt(i, _m); data.push({ life: 0, wait: 0, p: new V(), v: new V(), r: new V(), w: new V(), s: new V() }); }
+    W.camera.add(mesh);
+    shells[kind] = { mesh, data, i: 0 };
+  }
+}
+// pos and vel are in the camera's space (x right, y up, z towards the viewer). len and r are the case's size in metres.
+FX.shell = (kind, pos, vel, len, r, wait) => {
+  const S = shells[kind] || shells.brass, d = S.data[S.i = (S.i + 1) % HN];
+  d.life = 1.1; d.wait = wait || 0;
+  d.p.copy(pos); d.v.copy(vel); d.s.set(r * 2, len, r * 2);
+  d.r.set(rand(6.28), rand(6.28), rand(6.28)); d.w.set(rand(-22, 22), rand(-8, 8), rand(-22, 22));
 };
 
 FX.reset = () => {
@@ -54,6 +91,8 @@ FX.reset = () => {
   for (const t of tracers) { t.life = 0; t.m.visible = false; }
   for (const f of flings) W.scene.remove(f.o);
   flings.length = 0;
+  _m.makeScale(0, 0, 0);
+  for (const S of Object.values(shells)) { for (let i = 0; i < HN; i++) { S.data[i].life = 0; S.mesh.setMatrixAt(i, _m); } S.mesh.instanceMatrix.needsUpdate = true; }
   W.flashLight.intensity = 0;
 };
 
@@ -188,6 +227,22 @@ FX.update = (dt) => {
     if (f.o.position.y < 0.05) { f.o.position.y = 0.05; f.v.set(0, 0, 0); f.w.set(0, 0, 0); }
     f.o.rotation.x += f.w.x * dt; f.o.rotation.y += f.w.y * dt; f.o.rotation.z += f.w.z * dt;
     if (f.life <= 0) { W.scene.remove(f.o); flings.splice(i, 1); }
+  }
+  for (const S of Object.values(shells)) {
+    let moved = false;
+    for (let i = 0; i < HN; i++) {
+      const d = S.data[i];
+      if (d.life <= 0) continue;
+      moved = true;
+      if (d.wait > 0) { d.wait -= dt; if (d.wait > 0) continue; }       // a pump is worked a moment after the shot
+      d.life -= dt;
+      d.v.y -= 9.8 * dt; d.v.multiplyScalar(1 - 0.6 * dt); d.p.addScaledVector(d.v, dt);
+      d.r.addScaledVector(d.w, dt);
+      if (d.life <= 0 || d.p.y < -1.7) { d.life = 0; _m.makeScale(0, 0, 0); }
+      else _m.compose(d.p, _q.setFromEuler(_e.set(d.r.x, d.r.y, d.r.z)), d.s);
+      S.mesh.setMatrixAt(i, _m);
+    }
+    if (moved) S.mesh.instanceMatrix.needsUpdate = true;
   }
   for (let i = FX.popups.length - 1; i >= 0; i--) { const p = FX.popups[i]; p.t += dt; if (p.t >= p.life) FX.popups.splice(i, 1); }
 };

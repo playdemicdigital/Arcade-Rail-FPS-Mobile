@@ -1,11 +1,12 @@
 // Start-up, the frame loop, and the director that walks the player from fight to fight.
-import { LEVELS, CFG, SETS, WEAPONS, stageNo, SET_ORDER } from './config.js';
+import { LEVELS, CFG, SETS, WEAPONS, SHOP, stageNo, SET_ORDER } from './config.js';
 import { TUNE, loadTune } from './tune.js';
 import { G } from './ctx.js';
 import { W, initWorld, resizeWorld, buildLevel, renderWorld } from './world.js';
 import { FX } from './fx.js';
 import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft, damage } from './entities.js';
-import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon } from './player.js';
+import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon, drawGun } from './player.js';
+import * as Shop from './shop.js';
 import { input, initInput, resetInput } from './input.js';
 import { initHud, resizeHud, showHud, setupHud, drawHud, callout, hint, markHit, markHurt, popMult } from './hud.js';
 import { UI, initUI, toast, showError } from './ui.js';
@@ -37,16 +38,18 @@ G.hooks.kill = (e, crit, pos) => {
 G.hooks.shot = (hit, crit, killed, weight) => {
   const st = G.stats, before = mult();
   st.shots += weight;
-  if (hit) { st.hits += weight; st.streak++; if (st.streak > st.best) st.best = st.streak; markHit(killed ? 2 : crit ? 1 : 0); if (mult() > before) popMult(); }
-  else if (weight === 1) st.streak = 0;
+  // A sprayed gun builds the streak a third of a hit at a time, and a miss with one only dents it.
+  if (hit) { st.hits += weight; st.streak += weight; if (st.streak > st.best) st.best = st.streak; markHit(killed ? 2 : crit ? 1 : 0); if (mult() > before) popMult(); }
+  else st.streak = weight === 1 ? 0 : Math.max(0, st.streak - 0.6);
 };
 G.hooks.hurt = (n, from) => {
   if (G.mode !== 'play' || (G.phase !== 'walk' && G.phase !== 'fight' && G.phase !== 'clear')) return;
   if (TUNE.enemyDmg <= 0) return;
   n = Math.max(1, Math.round(n * TUNE.enemyDmg));
-  if (!hurt(n)) return;
-  G.stats.hurt += n; G.stats.streak = 0;
-  markHurt(from);
+  const lost = hurt(n);                    // hearts lost after armor; -1 if the hit did not land
+  if (lost < 0) return;
+  G.stats.hurt += lost; G.stats.streak = 0;
+  markHurt(from, lost === 0);
   if (P.hp <= 0) { setPhase('dead'); input.enabled = false; resetInput(); music.stop(); sfx.fail(); FX.shake(1.4); }
 };
 G.hooks.give = (item, pos) => {
@@ -54,7 +57,7 @@ G.hooks.give = (item, pos) => {
   if (item === 'hp') {
     if (P.hp >= TUNE.hearts) { G.stats.score += 300; FX.popup(pos, 'FULL HEALTH ' + money(300), '#39c5b0', 1.2); }
     else { P.hp = Math.min(TUNE.hearts, P.hp + TUNE.heal); FX.popup(pos, 'HEALTH +' + TUNE.heal, '#39c5b0', 1.4); }
-  } else { const name = G.set.weapons[item]; setWeapon(name); callout(WEAPONS[name].label, 1.0, 'Picked up'); }
+  } else { const amt = SHOP.cashCrate[item] || 1500; G.stats.score += amt; FX.popup(pos, 'CASH ' + money(amt), '#ffc247', 1.4); }
 };
 G.hooks.reinforce = (type, stop) => spawnEnemy(type, stop, { extra: true });
 
@@ -148,8 +151,10 @@ function finish(won) {
   const acc = st.shots > 0 ? Math.round((st.hits / st.shots) * 100) : 0;
   const stars = [won, won && acc >= 65, won && st.hurt <= 2];
   const b = save.best[idx], prev = b.score;
-  let newBest = false;
+  let newBest = false, pay = 0;
   if (won) {
+    pay = Math.round(st.score * TUNE.cashRate);          // the stage's bounty becomes cash for the Armory
+    Shop.earn(pay);
     if (st.score > b.score) { b.score = Math.round(st.score); newBest = true; }
     b.stars = Math.max(b.stars, stars.filter(Boolean).length);
     const count = LEVELS.filter((l) => (l.set || 'west') === set).length;
@@ -158,8 +163,8 @@ function finish(won) {
   }
   writeSave();
   music.play('calm');
-  UI.showResult({ won, idx, score: Math.round(st.score), best: Math.max(prev, Math.round(st.score)), newBest, stars,
-    stats: { acc, kills: st.kills, best: st.best, hurt: st.hurt, time: st.time } });
+  UI.showResult({ won, idx, score: Math.round(st.score), best: Math.max(prev, Math.round(st.score)), newBest, stars, pay, cash: save.cash,
+    stats: { acc, kills: st.kills, best: Math.floor(st.best), hurt: st.hurt, time: st.time } });
 }
 
 function updatePlay(dt) {
@@ -251,7 +256,8 @@ const dev = {
     if (key === 'fov') resizeWorld();
     if (key === 'hearts') P.hp = Math.min(P.hp, TUNE.hearts);
     if (key === 'unlockAll' && UI.open === 'stages') UI.show('stages');
-    if (key === 'magSize' || key === 'pickupAmmo') setWeapon(P.weapon);
+    if (key === 'magSize') setWeapon(P.weapon);
+    if ((key === 'ownAll' || key === 'priceMul') && UI.open === 'armory') UI.show('armory');
   },
   inStage: () => (G.mode === 'play' || G.mode === 'paused') && G.layout && G.phase !== 'done',
   clearFight() { for (const e of E.list.slice()) if (e.isEnemy && e.alive) { e.hittable = true; damage(e, 1e6, false, e.pos.clone().setY(e.pos.y + 1)); } },
@@ -263,7 +269,9 @@ const dev = {
     dev.clearFight();
   },
   heal() { P.hp = TUNE.hearts; },
-  give(item) { if (G.set) setWeapon(G.set.weapons[item]); },
+  give(item) { if (G.set) drawGun(G.set.weapons[item]); },
+  cash(n) { Shop.earn(n); if (UI.open === 'armory') UI.show('armory'); if (UI.open === 'stages') UI.show('stages'); },
+  resetShop() { Shop.resetShop(); if (UI.open === 'armory') UI.show('armory'); if (UI.open === 'stages') UI.show('stages'); },
   win() { if (dev.inStage()) { devHeld = false; finish(true); } },
 };
 
@@ -302,7 +310,7 @@ async function boot(hot) {
   try { initWorld($('gl')); } catch (e) { showError('This device could not start 3D graphics (WebGL). Close other apps or tabs and open the game again.'); return; }
   pr = W.renderer.getPixelRatio();
   FX.init(); initPlayer(); initHud(); initUI(); initDev(dev);
-  initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload') });
+  initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload'), swap: $('btnSwap') });
 
   UI.on.openStages = () => UI.show('stages');
   UI.on.play = (i) => playStage(i);
@@ -335,7 +343,7 @@ async function boot(hot) {
 
   // Hooks for automated play-tests.
   window.__rg = {
-    G, P, E, W, FX, TUNE, input, save, UI, dev, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage,
+    G, P, E, W, FX, TUNE, input, save, UI, dev, Shop, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage, drawGun,
     manual(on) { manual = on; lastNow = performance.now(); },
     step(dt, n) { for (let i = 0; i < (n || 1); i++) { if (G.mode === 'play') updatePlay(dt); else if (G.mode === 'title') titleCam(dt); } },
     draw() { if (G.mode === 'play') drawHud(0.016, mult()); renderWorld(); },

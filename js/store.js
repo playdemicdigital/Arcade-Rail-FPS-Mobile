@@ -1,12 +1,16 @@
 // Saved progress and settings (localStorage) and loaded GLB models (IndexedDB).
 // Storage can be missing or blocked, so every call is guarded and the game runs without it.
-import { SAVE_KEY, LEVELS } from './config.js';
+import { SAVE_KEY, LEVELS, WEAPONS, SHOP } from './config.js';
 
 const fresh = () => ({
   v: 1,
   unl: { west: 1, modern: 1 },                   // how many stages are open in each campaign
   lastSet: 'west',                               // the campaign played last
   best: LEVELS.map(() => ({ score: 0, stars: 0 })),
+  cash: 0,                                       // money to spend in the Armory, paid when a stage is cleared
+  guns: {},                                      // per gun: { own, dmg, rel, mag } — bought, and its three upgrade levels
+  armor: 0,                                      // armor points bought
+  equip: { west: 'revolver', modern: 'pistol' }, // the gun each campaign starts a stage with
   settings: { sens: 1, assist: 1, sound: true, music: true, lefty: false, aimMode: 'pos' },   // aimMode: 'pos' stick position = aim position, 'glide' hold the stick to keep the aim moving
 });
 
@@ -23,6 +27,15 @@ export function loadSave() {
     if (typeof d.lastSet === 'string') save.lastSet = d.lastSet;
     if (d.turns && typeof d.turns === 'object') save.turns = d.turns;
     if (Array.isArray(d.best)) d.best.forEach((b, i) => { if (save.best[i] && b) { save.best[i].score = +b.score || 0; save.best[i].stars = Math.min(3, +b.stars || 0); } });
+    if (Number.isFinite(d.cash)) save.cash = Math.max(0, Math.round(d.cash));
+    else save.cash = save.best.reduce((n, b) => n + (b.score || 0), 0);        // a save from before the Armory: pay out the best bounty of every stage already cleared
+    if (Number.isFinite(d.armor)) save.armor = Math.max(0, Math.min(SHOP.armor.max, d.armor | 0));
+    if (d.guns && typeof d.guns === 'object') for (const id of Object.keys(WEAPONS)) {
+      const g = d.guns[id]; if (!g || typeof g !== 'object') continue;
+      const lv = (v) => Math.max(0, Math.min(SHOP.levels, v | 0));
+      save.guns[id] = { own: !!g.own, dmg: lv(g.dmg), rel: lv(g.rel), mag: lv(g.mag) };
+    }
+    if (d.equip && typeof d.equip === 'object') for (const k of Object.keys(save.equip)) if (typeof d.equip[k] === 'string' && WEAPONS[d.equip[k]]) save.equip[k] = d.equip[k];
     if (d.settings) Object.assign(save.settings, d.settings);
   } catch (e) { /* start fresh */ }
 }

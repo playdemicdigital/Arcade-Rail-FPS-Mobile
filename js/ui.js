@@ -1,5 +1,6 @@
 // Menus: title, stage posters, results, pause and settings, and the model slots.
-import { LEVELS, SLOTS, SETS, SET_ORDER, stageNo } from './config.js';
+import { LEVELS, SLOTS, SETS, SET_ORDER, WEAPONS, SHOP, stageNo } from './config.js';
+import * as Shop from './shop.js';
 import { TUNE, saveTune } from './tune.js';
 import { save, writeSave, glbPut, glbDel } from './store.js';
 import { Audio, sfx } from './audio.js';
@@ -20,9 +21,10 @@ export function toast(text, secs) {
 export function showError(text) { const e = $('err'); e.hidden = false; e.textContent = text; }
 
 UI.show = (name) => {
-  for (const id of ['title', 'stages', 'result']) $(id).classList.toggle('show', id === name);
+  for (const id of ['title', 'stages', 'result', 'armory']) $(id).classList.toggle('show', id === name);
   UI.open = name;
   if (name === 'stages') renderStages();
+  if (name === 'armory') renderArmory();
 };
 UI.sheetOpen = (name, mode) => {
   for (const id of ['pause', 'models']) $(id).classList.toggle('show', id === name);
@@ -61,6 +63,7 @@ function renderStages() {
     </button>`;
   }).join('');
   $('totalStars').textContent = `★ ${stars} / ${total}`;
+  $('cashStages').textContent = money(save.cash);
   const cur = row.children[Math.min(save.unl[set] || 1, row.children.length) - 1];
   if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ } }
 }
@@ -76,6 +79,7 @@ UI.showResult = (r) => {
   $('resBounty').textContent = money(r.score);
   $('resBest').textContent = r.won ? (r.newBest ? (modern ? 'New best score for this stage.' : 'New best bounty for this stage.') : `Your best here is ${money(r.best)}.`) : modern ? `${lv.outlaw} got away. Go again.` : `${lv.outlaw} got away, and the bounty is forfeit.`;
   $('resStars').innerHTML = r.won ? [['Stage cleared', r.stars[0]], ['Accuracy 65% or better', r.stars[1]], ['Lost 2 hearts or fewer', r.stars[2]]].map(([t, ok]) => `<span class="${ok ? 'got' : ''}">${t}</span>`).join('') : '';
+  $('resCash').innerHTML = r.won ? `Cash earned <b>+${money(r.pay)}</b> · you have <b>${money(r.cash)}</b>` : `No cash for a failed stage · you have <b>${money(r.cash)}</b>`;
   const s = r.stats, mm = Math.floor(s.time / 60), ss = String(Math.floor(s.time % 60)).padStart(2, '0');
   $('resStats').innerHTML = [['Accuracy', s.acc + '%'], [modern ? 'Enemies down' : 'Robots scrapped', s.kills], ['Best streak', s.best], ['Hearts lost', s.hurt], ['Time', `${mm}:${ss}`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const last = stageNo(r.idx) >= mine - 1;
@@ -84,6 +88,49 @@ UI.showResult = (r) => {
   $('btnAgain').classList.toggle('primary', !r.won || last);
   UI.show('result');
 };
+
+// ---------- armory ----------
+const pips = (n, max) => { let h = ''; for (let i = 0; i < max; i++) h += `<i class="${i < n ? 'on' : ''}"></i>`; return h; };
+function gunCard(id, set) {
+  const w = WEAPONS[id], own = Shop.owns(id), eq = Shop.equipped(set) === id, base = Shop.isBase(id);
+  const rows = SHOP.ups.map((u) => {
+    const lv = Shop.levelOf(id, u.k), cost = Shop.upCost(id, u.k), top = lv >= SHOP.levels;
+    const val = top || !own ? Shop.statText(id, u.k, lv) : `${Shop.statText(id, u.k, lv)} <em>→ ${Shop.statText(id, u.k, lv + 1)}</em>`;
+    const buy = !own ? '' : top ? '<span class="upmax">MAX</span>' : `<button class="btn small upbuy${save.cash < cost ? ' cant' : ''}" data-act="up" data-k="${u.k}" aria-label="Upgrade ${u.label} for ${money(cost)}">${money(cost)}</button>`;
+    return `<div class="uprow"><span class="uplabel">${u.label}<small>${val}</small></span><span class="uppips" aria-label="Level ${lv} of ${SHOP.levels}">${pips(lv, SHOP.levels)}</span>${buy}</div>`;
+  }).join('');
+  const price = Shop.gunPrice(id);
+  const act = !own ? `<button class="btn gact buy${save.cash < price ? ' cant' : ''}" data-act="buy">Buy · ${money(price)}</button>`
+    : eq ? '<button class="btn gact" disabled>Equipped</button>' : '<button class="btn gact" data-act="equip">Equip</button>';
+  const tag = !own ? 'Locked' : eq ? 'Equipped' : 'Owned';
+  return `<article class="gcard${own ? '' : ' locked'}${eq ? ' equipped' : ''}" data-gun="${id}">
+    <div class="ghead"><div class="gpic" style="background-image:url(posters/thumb-${w.slot}.webp)"></div><div class="gname"><h3>${w.label}</h3><p>${base ? 'Sidearm · ' : ''}${tag}</p></div></div>
+    ${rows}${act}
+  </article>`;
+}
+function renderArmory() {
+  if (!UI.set || !SETS[UI.set]) UI.set = SETS[save.lastSet] ? save.lastSet : 'west';
+  const set = UI.set;
+  $('armoryTabs').innerHTML = SET_ORDER.map((k) => `<button data-set="${k}" class="${k === set ? 'on' : ''}">${SETS[k].label}</button>`).join('');
+  $('armoryCash').textContent = money(save.cash);
+  const cost = Shop.armorCost(), max = SHOP.armor.max;
+  const armor = `<article class="gcard armorcard">
+    <div class="ghead"><div class="gpic shield"></div><div class="gname"><h3>Armor</h3><p>${save.armor} of ${max} points · both campaigns</p></div></div>
+    <p class="gnote">Each point soaks up one hit before you lose a heart. They are refilled at the start of every stage.</p>
+    <div class="uppips big" aria-label="${save.armor} of ${max}">${pips(save.armor, max)}</div>
+    ${cost == null ? '<button class="btn gact" disabled>Fully armored</button>' : `<button class="btn gact buy${save.cash < cost ? ' cant' : ''}" data-act="armor">Add a point · ${money(cost)}</button>`}
+  </article>`;
+  $('armoryList').innerHTML = Shop.gunsOf(set).map((id) => gunCard(id, set)).join('') + armor;
+}
+function armoryAction(btn) {
+  const card = btn.closest('.gcard'), id = card && card.dataset.gun, act = btn.dataset.act;
+  const no = act === 'buy' ? Shop.buyGun(id) : act === 'up' ? Shop.buyUp(id, btn.dataset.k) : act === 'armor' ? Shop.buyArmor() : act === 'equip' ? Shop.equip(id) : 'x';
+  if (no) { sfx.deny(); toast(no); return; }
+  if (act === 'equip') sfx.ui(); else sfx.buy();
+  if (act === 'buy') toast(`${WEAPONS[id].label} bought and equipped. Use SWAP in a stage to change guns.`, 3.5);
+  renderArmory();
+}
+UI.openArmory = () => { if (UI.open !== 'armory') UI.back = UI.open || 'title'; UI.show('armory'); };
 
 // ---------- settings ----------
 function syncSettings() {
@@ -169,6 +216,10 @@ export function initUI() {
   click('btnModels', () => UI.sheetOpen('models'));
   click('btnSettings', () => UI.sheetOpen('pause', 'settings'));
   click('btnBackTitle', () => UI.show('title'));
+  for (const id of ['btnArmory', 'btnArmoryStages', 'btnArmoryResult']) click(id, () => UI.openArmory());
+  click('btnArmoryBack', () => UI.show(UI.back || 'title'));
+  $('armoryTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-set]'); if (!b) return; Audio.unlock(); sfx.ui(); UI.set = b.dataset.set; renderArmory(); $('armoryList').scrollLeft = 0; $('armoryList').scrollTop = 0; });
+  $('armoryList').addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (!b) return; Audio.unlock(); armoryAction(b); });
   click('btnNext', () => UI.on.next());
   click('btnAgain', () => UI.on.again());
   click('btnStages', () => UI.on.stages());

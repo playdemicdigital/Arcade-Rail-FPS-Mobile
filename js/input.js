@@ -7,7 +7,7 @@ import { clamp } from './util.js';
 
 export const input = {
   stick: { x: 0, y: 0, id: null, ox: 0, oy: 0 },
-  fire: false, fireIds: new Set(), reload: false, pause: false,
+  fire: false, fireIds: new Set(), reload: false, swap: false, pause: false,
   mouse: { x: 0, y: 0, active: false }, keys: {}, enabled: false, touched: false,
 };
 
@@ -28,7 +28,7 @@ function inCircle(node, x, y, pad) {
 }
 
 export function resetInput() {
-  input.fire = false; input.fireIds.clear(); input.reload = false; input.pause = false; input.keys = {};
+  input.fire = false; input.fireIds.clear(); input.reload = false; input.swap = false; input.pause = false; input.keys = {};
   if (el) { releaseStick(true); el.fire.classList.remove('down'); }
 }
 
@@ -43,9 +43,10 @@ export function initInput(nodes) {
     if (e.target.closest && e.target.closest('#btnPause, #btnDev')) return;
     e.preventDefault();
     const x = e.clientX, y = e.clientY, w = window.innerWidth;
-    if (e.pointerType === 'mouse') { input.mouse.x = x; input.mouse.y = y; input.mouse.active = true; if (e.button === 0) { input.fire = true; el.fire.classList.add('down'); } if (e.button === 2) input.reload = true; return; }
+    if (e.pointerType === 'mouse') { input.mouse.x = x; input.mouse.y = y; input.mouse.active = true; if (e.button === 0) { input.fire = true; el.fire.classList.add('down'); } if (e.button === 2) input.reload = true; if (e.button === 1) input.swap = true; return; }
     input.touched = true;
     if (inCircle(el.reload, x, y, 1.25)) { input.reload = true; return; }
+    if (el.swap && !el.swap.hidden && inCircle(el.swap, x, y, 1.2)) { input.swap = true; return; }
     const stickSide = save.settings.lefty ? x > w * 0.5 : x < w * 0.5;
     if (inCircle(el.fire, x, y, 1.5) || (!stickSide && (save.settings.lefty ? x < w * 0.42 : x > w * 0.58))) {
       input.fireIds.add(e.pointerId); input.fire = true; el.fire.classList.add('down');
@@ -114,7 +115,7 @@ export function initInput(nodes) {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === 'p') { input.pause = true; return; }
     if (!input.enabled) return;
-    if (e.key === ' ') { input.keys.fire = true; e.preventDefault(); } else if (e.key === 'r') input.reload = true; else if (KEY[e.key]) input.keys[KEY[e.key]] = true; else return;
+    if (e.key === ' ') { input.keys.fire = true; e.preventDefault(); } else if (e.key === 'r') input.reload = true; else if (e.key === 'q' || e.key === 'e') input.swap = true; else if (KEY[e.key]) input.keys[KEY[e.key]] = true; else return;
     keySync();
   });
   window.addEventListener('keyup', (e) => {
