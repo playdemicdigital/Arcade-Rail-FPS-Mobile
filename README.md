@@ -48,10 +48,19 @@ Firing leaves a puff of smoke at the muzzle and throws a 3D spent case out of th
 the break-action Scattergun keep their empties until they are reloaded, then drop them all. The pump Shotgun ejects a
 moment after the shot.
 
+## Crosshair and flashlight
+
+The crosshair is its normal size while the aim stick is held and opens up when the stick is let go.
+
+Dark stages (the two mine stages, the canyon at night, the city at night, the garage, the subway and the container
+yard) switch on a flashlight: a spot light at the gun's muzzle that points where the gun points, a moment behind it.
+It lifts with recoil and dips while the gun is lowered to reload or switch. A stage is marked dark with `torch: 1` in
+its entry in `THEMES` in `js/config.js`.
+
 ## Developer panel
 
-The DEV button in the top-right corner opens a panel of sliders and switches, in tabs: Aim, Camera, Guns,
-Enemies, Player and Debug. Changes apply at once and are kept in the browser's storage on that device
+The DEV button in the top-right corner opens a panel of sliders and switches, in tabs: Aim, Camera, Light,
+Guns, Enemies, Player and Debug. Changes apply at once and are kept in the browser's storage on that device
 (`rivetgulch.dev.v1`). "Copy changed values" on the Debug tab gives the changed values as JSON; to make them the
 defaults for everyone, put them in the `def` fields of `SCHEMA` in `js/tune.js`.
 

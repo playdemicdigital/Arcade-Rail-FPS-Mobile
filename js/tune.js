@@ -3,7 +3,7 @@
 // Values are kept in this browser only (localStorage). "Copy values" in the panel exports them as text.
 const KEY = 'rivetgulch.dev.v1';
 
-export const TABS = ['Aim', 'Camera', 'Guns', 'Enemies', 'Player', 'Debug'];
+export const TABS = ['Aim', 'Camera', 'Light', 'Guns', 'Enemies', 'Player', 'Debug'];
 
 // type: range (default) or bool. unit is only shown next to the number.
 export const SCHEMA = [
@@ -15,6 +15,8 @@ export const SCHEMA = [
   { k: 'assistReach', tab: 'Aim', label: 'Aim assist reach', unit: '°', min: 0, max: 6, step: 0.1, def: 2.3 },
   { k: 'shotSnap', tab: 'Aim', label: 'Shot snaps to enemies within', unit: '°', min: 0, max: 5, step: 0.1, def: 1.7 },
   { k: 'glideSpeed', tab: 'Aim', label: 'Glide aiming speed', unit: 'x', min: 0.3, max: 3, step: 0.05, def: 1.2 },
+  { k: 'hipCross', tab: 'Aim', label: 'Crosshair size when not aiming', unit: 'x', min: 1, max: 4, step: 0.05, def: 2.2, help: 'It closes to its normal size while the aim stick is held. 1 keeps it the same all the time.' },
+  { k: 'crossTime', tab: 'Aim', label: 'Crosshair open and close time', unit: 's', min: 0.02, max: 0.6, step: 0.01, def: 0.14 },
 
   { k: 'fov', tab: 'Camera', label: 'Field of view', unit: 'x', min: 0.7, max: 1.4, step: 0.01, def: 1, help: 'Wider than 1 shows more; the aim zoom below is applied on top.' },
   { k: 'adsOn', tab: 'Camera', label: 'Zoom in while aiming', type: 'bool', def: true },
@@ -25,6 +27,18 @@ export const SCHEMA = [
   { k: 'headBob', tab: 'Camera', label: 'Head bob', unit: 'x', min: 0, max: 2.5, step: 0.05, def: 1 },
   { k: 'shake', tab: 'Camera', label: 'Screen shake', unit: 'x', min: 0, max: 2.5, step: 0.05, def: 1 },
   { k: 'jog', tab: 'Camera', label: 'Walking speed', unit: 'm/s', min: 2, max: 12, step: 0.1, def: 5.2 },
+
+  { k: 'torchOn', tab: 'Light', label: 'Flashlight in dark stages', type: 'bool', def: true, help: 'The mine, the canyon at night, the city at night, the garage, the subway and the container yard.' },
+  { k: 'torchAll', tab: 'Light', label: 'Flashlight in every stage', type: 'bool', def: false },
+  { k: 'torchPower', tab: 'Light', label: 'Brightness', unit: 'x', min: 0, max: 4, step: 0.05, def: 1 },
+  { k: 'torchAngle', tab: 'Light', label: 'Beam width', unit: '°', min: 8, max: 50, step: 1, def: 26, help: 'Half the angle of the cone.' },
+  { k: 'torchSoft', tab: 'Light', label: 'Soft edge', min: 0, max: 1, step: 0.05, def: 0.55, help: '0 is a hard-edged circle, 1 fades from the very centre.' },
+  { k: 'torchReach', tab: 'Light', label: 'Reach', unit: 'm', min: 10, max: 90, step: 1, def: 46 },
+  { k: 'torchLag', tab: 'Light', label: 'How far the beam lags behind the aim', unit: 's', min: 0, max: 0.6, step: 0.01, def: 0.09, help: '0 locks the beam to the crosshair.' },
+  { k: 'torchKick', tab: 'Light', label: 'Beam jolts with recoil', unit: 'x', min: 0, max: 3, step: 0.1, def: 1 },
+  { k: 'torchDip', tab: 'Light', label: 'Beam dips while reloading or switching', unit: 'x', min: 0, max: 2, step: 0.1, def: 1 },
+  { k: 'torchWarm', tab: 'Light', label: 'Colour: cool to warm', min: 0, max: 1, step: 0.05, def: 0.35 },
+  { k: 'torchDim', tab: 'Light', label: 'Darken the stage while it is on', min: 0, max: 0.9, step: 0.05, def: 0, help: 'Turns the stage\'s own light down, so the beam matters more.' },
 
   { k: 'fireRate', tab: 'Guns', label: 'Fire rate', unit: 'x', min: 0.4, max: 3, step: 0.05, def: 1 },
   { k: 'reloadTime', tab: 'Guns', label: 'Reload time', unit: 'x', min: 0.2, max: 2.5, step: 0.05, def: 1 },

@@ -7,7 +7,7 @@ import { P, toScreen, magOf, reloadSpan, nextGun } from './player.js';
 import { E } from './entities.js';
 import { FX } from './fx.js';
 import { W } from './world.js';
-import { money, clamp } from './util.js';
+import { money, clamp, smooth } from './util.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 const $ = (id) => document.getElementById(id);
@@ -166,7 +166,9 @@ export function drawHud(dt, mult) {
   if (G.phase !== 'dead' && G.phase !== 'done') {
     const x = (P.cx * 0.5 + 0.5) * vw, y = (-P.cy * 0.5 + 0.5) * vh;
     const lock = P.onTarget, col = lock ? '#ff5a3a' : '#f4e6c6';
-    const gap = (7 + P.kick * 7 + (lock ? 0 : 2)) * unit, len = 9 * unit;
+    // The crosshair is its normal size while the aim stick is held and opens up when it is let go.
+    const open = 1 + (TUNE.hipCross - 1) * (1 - smooth(P.aimK)), grow = (7 * open + 9 * (1 + (open - 1) * 0.3)) / 16;
+    const gap = (7 * open + P.kick * 7 + (lock ? 0 : 2)) * unit, len = 9 * (1 + (open - 1) * 0.3) * unit;
     g.lineWidth = 5 * unit; g.strokeStyle = 'rgba(27,15,20,0.8)';
     for (let pass = 0; pass < 2; pass++) {
       g.beginPath();
@@ -176,9 +178,9 @@ export function drawHud(dt, mult) {
       g.lineWidth = 2.5 * unit; g.strokeStyle = col;
     }
     g.fillStyle = col; g.beginPath(); g.arc(x, y, 2.2 * unit, 0, 7); g.fill();
-    if (lock) ring(x, y, 19 * unit, 1, 'rgba(255,90,58,0.7)', 1.5 * unit);
+    if (lock) ring(x, y, 19 * grow * unit, 1, 'rgba(255,90,58,0.7)', 1.5 * unit);
     const w = WEAPONS[P.weapon];
-    if (P.reloadT > 0) ring(x, y, 24 * unit, 1 - P.reloadT / reloadSpan(), '#ffc247', 3.5 * unit);
+    if (P.reloadT > 0) ring(x, y, 24 * grow * unit, 1 - P.reloadT / reloadSpan(), '#ffc247', 3.5 * unit);
     if (hitMark > 0) {
       hitMark -= dt;
       const s = (hitKind ? 15 : 11) * unit, o = 6 * unit;

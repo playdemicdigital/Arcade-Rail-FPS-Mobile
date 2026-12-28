@@ -43,9 +43,21 @@ export function initWorld(canvas) {
   W.lamp.position.set(0.4, 1.0, -2.4);
   W.camera.add(W.lamp);
   W.flashLight = new THREE.PointLight(0xffc27a, 0, 30, 1.8);   // muzzle flashes and explosions
-  W.scene.add(W.hemi, W.sun, W.sun.target, W.flashLight);
+  // The flashlight on the gun. The player module aims it; it is only switched on for dark stages.
+  W.torch = new THREE.SpotLight(0xfff0d8, 0, 46, 0.42, 0.55, 1);      // falls off gently, so it still reaches enemies across a fight
+  W.torch.visible = false;
+  W.scene.add(W.hemi, W.sun, W.sun.target, W.flashLight, W.torch, W.torch.target);
   W.scene.fog = new THREE.Fog(0x000000, 10, 100);
   resizeWorld();
+}
+
+// Is the flashlight on for the stage that is built? Dark stages carry torch: 1 in their theme; the developer panel can force it either way.
+export function setTorch(off) {
+  W.torch.visible = !off && TUNE.torchOn && (TUNE.torchAll || !!(W.theme && W.theme.torch));
+  // The mine's hand lantern is turned down while the flashlight does the work.
+  const th = W.theme;
+  W.lamp.intensity = th && th.lamp ? th.lamp[1] * (W.torch.visible ? 1 - TUNE.torchDim : 1) : 0;
+  W.hemi.intensity = th ? th.hemi[2] * (W.torch.visible ? 1 - TUNE.torchDim * 0.5 : 1) : 1;
 }
 
 export function resizeWorld() {
@@ -660,6 +672,7 @@ export function buildLevel(def) {
   W.hemi.color.set(th.hemi[0]); W.hemi.groundColor.set(th.hemi[1]); W.hemi.intensity = th.hemi[2];
   if (th.sun) { W.sun.visible = true; W.sun.color.set(th.sun[0]); W.sun.intensity = th.sun[1]; W.sun.position.fromArray(th.sun[2]).multiplyScalar(100); } else W.sun.visible = false;
   if (th.lamp) { W.lamp.color.set(th.lamp[0]); W.lamp.intensity = th.lamp[1]; W.lamp.distance = th.lamp[2]; } else W.lamp.intensity = 0;
+  W.theme = th; setTorch();
   W.scene.fog.color.set(th.fog[0]); W.scene.fog.near = th.fog[1]; W.scene.fog.far = th.fog[2];
   W.renderer.setClearColor(th.fog[0]);
 

@@ -98,7 +98,7 @@ export const SETS = {
 };
 export const SET_ORDER = ['west', 'modern'];
 
-// Look of each stage. kind picks the scenery generator.
+// Look of each stage. kind picks the scenery generator. torch: a dark stage, where the gun's flashlight is switched on.
 export const THEMES = {
   townSunset: { kind: 'town', sky: ['#2b2a5c', '#d8576b', '#ffb347'], fog: ['#f0985e', 30, 150],
                 hemi: ['#ffc79a', '#6a3b3b', 1.7], sun: ['#ffd2a0', 2.4, [-0.75, 0.42, 0.5]], orb: ['#fff1c9', [-0.72, 0.2, -0.66], 70],
@@ -107,12 +107,12 @@ export const THEMES = {
                 hemi: ['#a98bd6', '#3a2638', 1.25], sun: ['#ff9c6b', 1.3, [0.7, 0.3, 0.6]], orb: ['#ffd0a8', [0.7, 0.1, -0.7], 55],
                 ground: '#8f5f5a', lit: 1, mesa: '#3a1f4a' },
   mine:       { kind: 'mine', sky: ['#050303', '#050303', '#050303'], fog: ['#0b0706', 5, 44],
-                hemi: ['#6a5140', '#1a1210', 0.6], lamp: ['#ffb566', 26, 36], ground: '#6a4d3a', rock: ['#5b4334', '#6d5140', '#4a362b'], crystal: 0 },
+                hemi: ['#6a5140', '#1a1210', 0.6], lamp: ['#ffb566', 26, 36], torch: 1, ground: '#6a4d3a', rock: ['#5b4334', '#6d5140', '#4a362b'], crystal: 0 },
   mineDeep:   { kind: 'mine', sky: ['#04070a', '#04070a', '#04070a'], fog: ['#06090c', 5, 44],
-                hemi: ['#3f7381', '#2a0f08', 0.7], lamp: ['#ffc98a', 26, 36], ground: '#4a4650', rock: ['#3d4450', '#4a505e', '#2f3540'], crystal: 1 },
+                hemi: ['#3f7381', '#2a0f08', 0.7], lamp: ['#ffc98a', 26, 36], torch: 1, ground: '#4a4650', rock: ['#3d4450', '#4a505e', '#2f3540'], crystal: 1 },
   canyonNight:{ kind: 'canyon', sky: ['#060a22', '#1b2552', '#42529a'], fog: ['#1c2656', 25, 135],
                 hemi: ['#93a8ff', '#2a1f33', 1.15], sun: ['#b9c8ff', 1.6, [0.5, 0.6, 0.4]], orb: ['#eef2ff', [0.45, 0.42, -0.78], 34],
-                ground: '#a48a78', rock: ['#8a5a4e', '#9c6a55', '#6f4640'], stars: 1, mesa: '#141a40', depot: 0 },
+                ground: '#a48a78', rock: ['#8a5a4e', '#9c6a55', '#6f4640'], stars: 1, mesa: '#141a40', depot: 0, torch: 1 },
   depotDawn:  { kind: 'canyon', sky: ['#2a1238', '#c43d4b', '#ffbf69'], fog: ['#c9594e', 25, 140],
                 hemi: ['#ff9f80', '#40222a', 1.4], sun: ['#ffc08a', 2.0, [-0.6, 0.35, 0.6]], orb: ['#ffe9b8', [-0.55, 0.12, -0.82], 80],
                 ground: '#a56a5a', rock: ['#8f4a45', '#a55a4a', '#70353a'], mesa: '#5a1f3a', depot: 1 },
@@ -122,14 +122,14 @@ export const THEMES = {
                 ground: '#8c8c90', lit: 1, mesa: '#2a2f48', towers: 1 },
   cityNight:  { kind: 'city', sky: ['#05060f', '#131a3c', '#3b3160'], fog: ['#161c38', 22, 125],
                 hemi: ['#93a4dc', '#2c2c3a', 1.15], sun: ['#a6b6ff', 1.0, [0.5, 0.6, 0.4]], orb: ['#eef2ff', [0.42, 0.5, -0.76], 26],
-                ground: '#5c5d66', lit: 1, stars: 1, mesa: '#0c0f22', towers: 1 },
+                ground: '#5c5d66', lit: 1, stars: 1, mesa: '#0c0f22', towers: 1, torch: 1 },
   garage:     { kind: 'indoor', sky: ['#0a0b0e', '#0a0b0e', '#0a0b0e'], fog: ['#0c0e12', 8, 62],
-                hemi: ['#aab4c2', '#2a2d33', 1.05], lamp: ['#fff0d2', 16, 34], ground: '#74777c', wall: ['#7e838b', '#70757d', '#8a8f96'], style: 'garage', stripe: '#e0b02a' },
+                hemi: ['#aab4c2', '#2a2d33', 1.05], lamp: ['#fff0d2', 16, 34], ground: '#74777c', wall: ['#7e838b', '#70757d', '#8a8f96'], style: 'garage', stripe: '#e0b02a', torch: 1 },
   metro:      { kind: 'indoor', sky: ['#07080c', '#07080c', '#07080c'], fog: ['#080a0f', 6, 56],
-                hemi: ['#8ea2c2', '#1c1e24', 0.95], lamp: ['#eaf2ff', 16, 34], ground: '#5a5d64', wall: ['#c9c4b4', '#bdb8a8', '#d3cebe'], style: 'metro', stripe: '#2f7fb8' },
+                hemi: ['#8ea2c2', '#1c1e24', 0.95], lamp: ['#eaf2ff', 16, 34], ground: '#5a5d64', wall: ['#c9c4b4', '#bdb8a8', '#d3cebe'], style: 'metro', stripe: '#2f7fb8', torch: 1 },
   portNight:  { kind: 'port', sky: ['#04060f', '#0f1a34', '#2c3c5e'], fog: ['#101b32', 25, 135],
                 hemi: ['#8ea4d6', '#20252f', 1.05], sun: ['#aebcff', 1.3, [0.5, 0.6, 0.4]], orb: ['#eef2ff', [0.45, 0.42, -0.78], 30],
-                ground: '#6c6e75', lit: 1, stars: 1, mesa: '#0b1020', towers: 1 },
+                ground: '#6c6e75', lit: 1, stars: 1, mesa: '#0b1020', towers: 1, torch: 1 },
   portDawn:   { kind: 'port', sky: ['#1f2233', '#8a5a6a', '#ffc48a'], fog: ['#a8767a', 28, 150],
                 hemi: ['#ffc0a0', '#3a3040', 1.4], sun: ['#ffcf9a', 1.9, [-0.6, 0.33, 0.6]], orb: ['#ffecc0', [-0.55, 0.1, -0.82], 80],
                 ground: '#8a8587', lit: 1, mesa: '#3a2a44', towers: 1 },

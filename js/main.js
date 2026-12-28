@@ -2,7 +2,7 @@
 import { LEVELS, CFG, SETS, WEAPONS, SHOP, stageNo, SET_ORDER } from './config.js';
 import { TUNE, loadTune } from './tune.js';
 import { G } from './ctx.js';
-import { W, initWorld, resizeWorld, buildLevel, renderWorld } from './world.js';
+import { W, initWorld, resizeWorld, buildLevel, renderWorld, setTorch } from './world.js';
 import { FX } from './fx.js';
 import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft, damage } from './entities.js';
 import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon, drawGun } from './player.js';
@@ -224,6 +224,7 @@ function showTitleScene() {
   G.idx = mine[Math.min(save.unl[set] || 1, mine.length) - 1]; G.def = LEVELS[G.idx]; G.set = setOf(G.idx);
   resetEntities(); FX.reset();
   G.layout = buildLevel(G.def);
+  setTorch(true);                 // no flashlight on the menu backdrop
   P.rig.visible = false;
   G.mode = 'title';
 }
@@ -257,6 +258,7 @@ const dev = {
     if (key === 'hearts') P.hp = Math.min(P.hp, TUNE.hearts);
     if (key === 'unlockAll' && UI.open === 'stages') UI.show('stages');
     if (key === 'magSize') setWeapon(P.weapon);
+    if (key === 'torchOn' || key === 'torchAll' || key === 'torchDim') setTorch(G.mode === 'title');
     if ((key === 'ownAll' || key === 'priceMul') && UI.open === 'armory') UI.show('armory');
   },
   inStage: () => (G.mode === 'play' || G.mode === 'paused') && G.layout && G.phase !== 'done',

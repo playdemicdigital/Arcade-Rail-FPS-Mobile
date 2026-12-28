@@ -22,6 +22,8 @@ export const P = {
   cx: 0, cy: 0, hold: 0,            // crosshair in screen units: -1..1 both ways
   ax: 0, ay: 0.05, sx: 0, sy: 0,    // where the aim is headed (the camera turns towards this), and the smoothed stick
   ads: 0,                           // 0 hip, 1 fully zoomed in
+  aimK: 0,                          // 0 not aiming, 1 the aim stick is held: closes the crosshair
+  beam: new V(0, 0, -1), beamSet: false,      // where the flashlight points; it trails the aim a little
   yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0,
   hover: null, onTarget: false, spinV: 0, fired: 0,
   mags: {},                         // rounds left in each gun that has been put away
@@ -73,7 +75,7 @@ export function drawGun(name) {
 
 export function resetPlayer() {
   P.hp = TUNE.hearts; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.ads = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
-  P.mags = {}; P.swapT = 0; P.swapTo = null; P.heat = 0; P.vel.set(0, 0, 0);
+  P.mags = {}; P.swapT = 0; P.swapTo = null; P.heat = 0; P.vel.set(0, 0, 0); P.aimK = 0; P.beamSet = false;
   P.armor = P.armorMax = save.armor | 0;
   setWeapon(equipped(setKey()));
   // Muzzle smoke is unlit, so it is toned down to suit a dark stage.
@@ -109,6 +111,7 @@ export function updateCamera(dt, lookS, lookY, pace, aiming) {
   P.ads = zoomTo ? Math.min(1, P.ads + dt / Math.max(0.01, TUNE.adsIn)) : Math.max(0, P.ads - dt / Math.max(0.01, TUNE.adsOut));
   const fov = 2 * Math.atan(Math.tan((W.baseFov * RAD) / 2) / lerp(1, TUNE.adsZoom, smooth(P.ads))) / RAD;
   if (Math.abs(fov - cam.fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  P.aimK = aiming ? Math.min(1, P.aimK + dt / Math.max(0.01, TUNE.crossTime)) : Math.max(0, P.aimK - dt / Math.max(0.01, TUNE.crossTime));
 
   const sh = FX.shakeAmt * TUNE.shake;
   cam.rotation.set(
@@ -295,6 +298,27 @@ export function updateWeapon(dt, input, canShoot) {
   P.kickG.position.y = (rl ? -Math.sin(rl * Math.PI) * 0.06 : 0) - lower * 0.34;
   P.spinV = w.spin ? damp(P.spinV, P.fired > 0 ? 32 : 0, 6, dt) : rl ? 26 : 0;
   P.gun.pose(dt, { spin: P.spinV, t: G.t });
+  updateTorch(dt, Math.max(lower, rl ? Math.sin(rl * Math.PI) : 0), kick);
+}
+
+// The flashlight shines from the muzzle, so the gun itself stays out of its beam, and points where the gun points, a moment behind it.
+// dip: 0..1 while the gun is lowered to reload or switch. kick: the gun's recoil strength.
+const COOL = new THREE.Color(0xdfe9ff), WARM = new THREE.Color(0xffdca6);
+function updateTorch(dt, dip, kick) {
+  const t = W.torch;
+  if (!t.visible) return;
+  t.intensity = 65 * TUNE.torchPower;
+  t.angle = clamp(TUNE.torchAngle, 4, 60) * RAD; t.penumbra = TUNE.torchSoft; t.distance = TUNE.torchReach;
+  t.color.copy(COOL).lerp(WARM, TUNE.torchWarm);
+  ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
+  _e.copy(ray.ray.direction);
+  P.muzzle.getWorldPosition(t.position).addScaledVector(_e, 0.06);
+  _e.y += P.kick * 0.035 * kick * TUNE.torchKick - dip * 0.42 * TUNE.torchDip;      // recoil lifts it, lowering the gun drops it
+  _e.normalize();
+  if (!P.beamSet) { P.beam.copy(_e); P.beamSet = true; }
+  else P.beam.lerp(_e, TUNE.torchLag <= 0.001 ? 1 : 1 - Math.exp(-dt / TUNE.torchLag)).normalize();
+  t.target.position.copy(t.position).addScaledVector(P.beam, 12);
+  t.target.updateMatrixWorld();
 }
 
 function fire(w) {

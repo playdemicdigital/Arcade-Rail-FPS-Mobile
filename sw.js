@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version shows up as soon as you are online;
 // the cache is only the fallback. Bump VERSION when you publish changed files.
-const VERSION = 'rivetgulch-v4';
+const VERSION = 'rivetgulch-v5';
 const CORE = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'models/index.json',
   'js/main.js', 'js/config.js', 'js/ctx.js', 'js/util.js', 'js/build.js', 'js/world.js', 'js/models.js', 'js/entities.js',
   'js/player.js', 'js/fx.js', 'js/hud.js', 'js/input.js', 'js/ui.js', 'js/store.js', 'js/audio.js', 'js/tune.js', 'js/dev.js', 'js/shop.js',
