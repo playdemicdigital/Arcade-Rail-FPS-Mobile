@@ -1,5 +1,5 @@
 // Start-up, the frame loop, and the director that walks the player from fight to fight.
-import { LEVELS, CFG, SETS, WEAPONS, SHOP, stageNo, SET_ORDER } from './config.js';
+import { LEVELS, CFG, SETS, WEAPONS, SHOP, THEMES, stageNo, SET_ORDER } from './config.js';
 import { TUNE, loadTune } from './tune.js';
 import { G } from './ctx.js';
 import { W, initWorld, resizeWorld, buildLevel, renderWorld, setTorch } from './world.js';
@@ -13,7 +13,7 @@ import { UI, initUI, toast, showError } from './ui.js';
 import { initDev } from './dev.js';
 import { save, loadSave, writeSave, glbAll } from './store.js';
 import { Audio, sfx, music } from './audio.js';
-import { loadSet, setCustom, customInfo, makeModel, SLOT, warmSet } from './models.js';
+import { loadSet, loadArea, setCustom, customInfo, makeModel, SLOT, warmSet } from './models.js';
 import { clamp, lerp, money, rand } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +23,8 @@ let lastNow = 0, manual = false, frames = 0, frameAcc = 0, titleT = 0, pr = 1, d
 const mult = () => Math.min(5, 1 + Math.floor(G.stats.streak / TUNE.streakStep));
 function setPhase(p) { G.phase = p; G.phaseT = 0; }
 const setOf = (idx) => SETS[LEVELS[idx].set || 'west'];
+// The kind of place a stage is set in, which decides the scenery models it needs: port, city, garage or metro. None for the west.
+const areaOf = (idx) => { const th = THEMES[LEVELS[idx].theme]; return th.kind === 'indoor' ? th.style : th.kind === 'port' || th.kind === 'city' ? th.kind : null; };
 
 // ---------- hooks used by the other modules ----------
 G.hooks.callout = callout;
@@ -97,7 +99,7 @@ async function playStage(idx) {
   try {
     let shown = false;
     const timer = setTimeout(() => { shown = true; toast('Loading models…', 30); }, 250);
-    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }), new Promise((r) => setTimeout(r, 25000))]);
+    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }).then(() => loadArea(areaOf(idx), (d, t) => { if (shown) toast(`Loading scenery ${d}/${t}…`, 30); })), new Promise((r) => setTimeout(r, 30000))]);
     clearTimeout(timer);
     if (shown) toast('Ready.', 0.6);
   } catch (e) { console.warn(e); }
@@ -333,7 +335,8 @@ async function boot(hot) {
   UI.show(hot && hot.screen === 'stages' ? 'stages' : 'title');
   music.style(G.set.music); music.play('calm');
   // Warm up the campaign played last, so its first stage starts at once.
-  ensureSet(SETS[save.lastSet] ? save.lastSet : 'west').then(loadDeviceModels);
+  ensureSet(SETS[save.lastSet] ? save.lastSet : 'west').then(loadDeviceModels)
+    .then(() => loadArea(areaOf(G.idx))).then((n) => { if (n && G.mode === 'title') showTitleScene(); });      // the menu backdrop gets its real props once they arrive
   lastNow = performance.now();
   requestAnimationFrame(frame);
 
@@ -345,7 +348,8 @@ async function boot(hot) {
 
   // Hooks for automated play-tests.
   window.__rg = {
-    G, P, E, W, FX, TUNE, input, save, UI, dev, Shop, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage, drawGun,
+    G, P, E, W, FX, TUNE, input, save, UI, dev, Shop, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage, drawGun, loadArea, areaOf,
+    ensureStage: (i) => ensureSet(LEVELS[i].set || 'west').then(() => loadArea(areaOf(i))),
     manual(on) { manual = on; lastNow = performance.now(); },
     step(dt, n) { for (let i = 0; i < (n || 1); i++) { if (G.mode === 'play') updatePlay(dt); else if (G.mode === 'title') titleCam(dt); } },
     draw() { if (G.mode === 'play') drawHud(0.016, mult()); renderWorld(); },

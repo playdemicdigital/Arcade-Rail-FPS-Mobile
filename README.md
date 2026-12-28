@@ -74,6 +74,23 @@ Every enemy, gun and prop is a slot. Rivet Gulch: `gunslinger`, `sharpshooter`, 
 `quadcopter`, `bombrover`, `juggernaut`, `guntruck`, `gunship`, `pistol`, `shotgun`, `smg`, `fuelbarrel`, `medcrate`.
 A slot shows a built-in stand-in until it has a model. A campaign's models load the first time one of its stages starts.
 
+### Harbor City scenery
+
+The props in the modern stages are Tripo models too: 36 of them, with several variants of anything that repeats
+(4 cars, 3 drums, 4 crates, 3 road barriers, 2 dumpsters, 2 shipping containers, 2 loaded pallets, 2 racks, 2 vending
+machines, and one each of a cable reel, forklift, traffic cone, electrical cabinet, blast wall, kiosk, advertising
+column, litter bin, bench, scaffold tower, sandbag wall and subway car). Their slots start with `p_` and have
+`kind: 'scene'` in `SLOTS`.
+
+- They load by the kind of place a stage is set in (`areas`: port, city, garage, metro), the first time such a stage
+  starts, and props a stage does not use give their graphics memory back.
+- `js/world.js` places them with `put()` and draws the copies as instanced meshes. Each copy gets a random variant,
+  turn and slight shade; cars, drums and containers are white or grey models tinted per copy.
+- Hit boxes and stage layouts are the same as with the simple shapes, which are still drawn for any model that is
+  missing. "Realistic prop models in Harbor City" on the developer panel's Debug tab switches back to them.
+- Each model was trimmed to a triangle budget (300 for a container up to 3,000 for the subway car), since a port
+  stage holds several hundred copies.
+
 The shipped models were generated with Tripo (text to model, P2 series). The gunslinger and sharpshooter are
 rigged and carry three clips: `idle`, `walk` and `shoot`. The gunman, marksman and juggernaut carry a fourth, `fall`.
 The guns are generic designs with no maker's names or markings. Models are stored as base64 text (`name.glb.txt`)

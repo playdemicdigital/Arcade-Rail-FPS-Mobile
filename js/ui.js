@@ -149,9 +149,11 @@ function applySettings() {
 
 // ---------- model slots ----------
 function renderModels() {
-  $('modelList').innerHTML = SET_ORDER.map((set) => `<h3 class="slot-head">${SETS[set].label}</h3>` + SLOTS.filter((s) => (s.set || 'west') === set).map((s) => {
+  const groups = SET_ORDER.map((set) => [SETS[set].label, set, SLOTS.filter((s) => (s.set || 'west') === set && s.kind !== 'scene')]);
+  groups.push(['Harbor City scenery', 'modern', SLOTS.filter((s) => s.kind === 'scene')]);
+  $('modelList').innerHTML = groups.map(([head, set, list]) => `<h3 class="slot-head">${head}</h3>` + list.map((s) => {
     const c = customInfo(s.id);
-    const state = !c ? (modelsReady[set] ? 'Built-in stand-in' : 'Loading…') : c.source === 'shipped' ? 'Tripo model' : `Your file: ${c.name.replace(/[<>&]/g, '')}`;
+    const state = !c ? (s.kind === 'scene' ? 'Loads with the first stage that uses it' : modelsReady[set] ? 'Built-in stand-in' : 'Loading…') : c.source === 'shipped' ? 'Tripo model' : `Your file: ${c.name.replace(/[<>&]/g, '')}`;
     return `<div class="slot" data-slot="${s.id}">
       <h3>${s.label}</h3>
       <div class="acts"><button class="btn" data-act="load">Load GLB</button><button class="btn" data-act="prompt">Prompt</button>${c ? '<button class="btn" data-act="turn">Turn</button>' : ''}${c && c.source !== 'shipped' ? '<button class="btn" data-act="reset">Remove</button>' : ''}</div>

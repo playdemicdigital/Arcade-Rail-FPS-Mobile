@@ -4,6 +4,7 @@ import { Batch, TEX, makeTextures } from './build.js';
 import { THEMES, CFG } from './config.js';
 import { TUNE } from './tune.js';
 import { rng, clamp, lerp, smooth, pick } from './util.js';
+import { sceneParts, releaseScene } from './models.js';
 
 const V = THREE.Vector3;
 const PI = Math.PI, H = PI / 2;
@@ -142,7 +143,80 @@ W.rayWorld = (o, d) => {
 
 // ---------- props ----------
 let B = null;       // { w: wood, p: plain, g: glow, s: signs, b: office blocks }
-const frameAll = (x, y, z, ry) => { B.w.frame(x, y, z, ry); B.p.frame(x, y, z, ry); B.g.frame(x, y, z, ry); B.s.frame(x, y, z, ry); B.b.frame(x, y, z, ry); };
+const FR = new THREE.Matrix4();      // the frame that props are being placed in
+const frameAll = (x, y, z, ry) => { B.w.frame(x, y, z, ry); B.p.frame(x, y, z, ry); B.g.frame(x, y, z, ry); B.s.frame(x, y, z, ry); B.b.frame(x, y, z, ry); FR.makeRotationY(ry || 0).setPosition(x, y, z); };
+
+// ---------- model props ----------
+// Harbor City's props are Tripo models. Each prop below asks for one with put(); when its models are not loaded, put()
+// returns null and the simple shapes are drawn instead. The copies are gathered here and drawn as instanced meshes.
+let INST = null, RV = null, GHOST = 0;
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _ps = new V(), _pp = new V();
+const NULLB = { add() { return this; }, frame() { return this; }, noFrame() { return this; }, quad() { return this; } };
+const NOB = { w: NULLB, p: NULLB, g: NULLB, s: NULLB, b: NULLB };
+// Run the simple-shape code for its random numbers only, so a stage is laid out the same with or without the models.
+function ghost(fn) { const keep = B; B = NOB; GHOST++; try { fn(); } finally { GHOST--; B = keep; } }
+const tint = (hex, shade) => { const c = new THREE.Color(hex); return shade == null ? c : c.multiplyScalar(shade); };
+const M = {
+  cars: ['p_car1', 'p_car2', 'p_car3', 'p_car4'], lowCars: ['p_car1', 'p_car2', 'p_car3'], drums: ['p_drum1', 'p_drum2', 'p_drum3'], crates: ['p_crate1', 'p_crate2', 'p_crate3', 'p_crate4'],
+  jersey: ['p_jersey1', 'p_jersey2'], plastic: ['p_jersey3'], cone: ['p_cone'], dumps: ['p_dump1', 'p_dump2'], conts: ['p_cont1', 'p_cont2'],
+  reel: ['p_reel'], pallets: ['p_pallet1', 'p_pallet2'], forklift: ['p_forklift'], racks: ['p_rack1', 'p_rack2'], vend: ['p_vend1', 'p_vend2'],
+  cabinet: ['p_cabinet'], wall: ['p_blastwall'], kiosk: ['p_kiosk'], column: ['p_adcolumn'], bin: ['p_bin'], bench: ['p_bench'],
+  scaffold: ['p_scaffold'], bags: ['p_sandbags'], train: ['p_train'],
+};
+const flip = () => (RV() < 0.5 ? 0 : PI), spin = () => RV() * PI * 2;
+
+// Place one of the named models in the current frame. Returns { n: its name, w, h, d: its size as placed }, or null if none of them is loaded.
+// fit says how big:  { h } this tall,  { l } this long,  { in: [w, h, d] } the biggest that fits inside,
+//                    { box: [w, h, d] } stretched to exactly this (any: may be turned a quarter if that stretches it less).
+// var: random size change for the uniform fits. col: a colour to tint it; untinted copies get a slight random shade.
+function put(names, x, y, z, ry, fit, col) {
+  if (!INST || GHOST) return null;
+  let pool = [], best = 1e9;
+  for (const n of names) {
+    const T = sceneParts(n);
+    if (!T) continue;
+    let k = 1, turned = false;
+    if (fit.box) {
+      const a = fit.box[0] / T.size.x, b = fit.box[1] / T.size.y, c = fit.box[2] / T.size.z;
+      k = Math.max(a, b, c) / Math.min(a, b, c);
+      if (fit.any) { const a2 = fit.box[2] / T.size.x, c2 = fit.box[0] / T.size.z, k2 = Math.max(a2, b, c2) / Math.min(a2, b, c2); if (k2 < k) { k = k2; turned = true; } }
+    }
+    pool.push({ n, T, k, turned });
+    best = Math.min(best, k);
+  }
+  if (!pool.length) return null;
+  if (fit.box) pool = pool.filter((o) => o.k <= best * 1.35);          // of the variants, only those that stretch least to this size
+  const { n, T, turned } = pool[(RV() * pool.length) | 0];
+  let sx, sy, sz;
+  if (fit.box) { sx = fit.box[turned ? 2 : 0] / T.size.x; sy = fit.box[1] / T.size.y; sz = fit.box[turned ? 0 : 2] / T.size.z; }
+  else {
+    const u = (fit.h ? fit.h / T.size.y : fit.l ? fit.l / T.size.x : Math.min(fit.in[0] / T.size.x, fit.in[1] / T.size.y, fit.in[2] / T.size.z)) * (1 + (RV() - 0.5) * 2 * (fit.var || 0));
+    sx = sy = sz = u;
+  }
+  _pm.compose(_pp.set(x, y, z), _pq.setFromEuler(_pe.set(0, (ry || 0) + (turned ? H : 0), 0)), _ps.set(sx, sy, sz)).premultiply(FR);
+  if (!col) { const v = 0.85 + RV() * 0.15; col = new THREE.Color(v, v, v); }
+  (INST[n] || (INST[n] = [])).push({ m: _pm.clone(), c: col });
+  return { n, w: T.size.x * sx, h: T.size.y * sy, d: T.size.z * sz };
+}
+// Turn the gathered copies into instanced meshes, split into blocks of ground so those behind the camera are skipped.
+function flushProps(g) {
+  let tris = 0, copies = 0;
+  for (const [name, list] of Object.entries(INST)) {
+    const T = sceneParts(name);
+    if (!T) continue;
+    const cells = new Map();
+    for (const it of list) { const e = it.m.elements, key = Math.floor(e[12] / 64) + ':' + Math.floor(e[14] / 64); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(it); }
+    for (const items of cells.values()) for (const part of T.parts) {
+      const im = new THREE.InstancedMesh(part.geometry, part.material, items.length);
+      items.forEach((it, i) => { im.setMatrixAt(i, it.m); im.setColorAt(i, it.c); });
+      im.computeBoundingSphere(); im.userData.shared = true;
+      g.add(im);
+    }
+    tris += T.tris * list.length; copies += list.length;
+  }
+  releaseScene(new Set(Object.keys(INST)));          // props this stage does not use give their graphics memory back
+  W.propStats = { tris, copies, kinds: Object.keys(INST).length };
+}
 const WOOD = ['#9a6a40', '#86582f', '#a97a4c', '#7a5230'];
 const PAINT = ['#b4473a', '#c9a24a', '#7f9a7a', '#d9c9a0', '#6a86a0', '#a0623a', '#8a5a80', '#c97a4a'];
 
@@ -216,10 +290,14 @@ function coverProp(kind, tall, R, x, z, ry, th) {
 function perchProp(x, z, ry, h, modern) {
   frameAll(x, 0, z, ry);
   if (modern) {           // steel scaffold with a sandbag wall
-    B.p.add('box', 2.6, 0.1, 1.8, 0, h - 0.05, 0, '#7a8088');
-    for (const px of [-1.2, 1.2]) for (const pz of [-0.8, 0.8]) B.p.add('box', 0.1, h, 0.1, px, h / 2, pz, '#565c64');
-    B.p.add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: 0.5 }).add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: -0.5 });
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) B.p.add('box', 0.66, 0.27, 0.36, -0.98 + c * 0.66 + (r % 2 ? 0.16 : 0), h + 0.14 + r * 0.27, 0.82, r % 2 ? '#b3a27a' : '#a8976f');
+    const tower = put(M.scaffold, 0, 0, 0, flip(), { box: [2.7, h, 1.9] }), bags = put(M.bags, 0, h, 0.78, flip(), { box: [2.66, 0.84, 0.46] });
+    if (tower && bags) { addCol(x, h + 0.4, z, 1.3, 0.45, 0.95, ry); return; }
+    if (!tower) B.p.add('box', 2.6, 0.1, 1.8, 0, h - 0.05, 0, '#7a8088');
+    if (!tower) {
+      for (const px of [-1.2, 1.2]) for (const pz of [-0.8, 0.8]) B.p.add('box', 0.1, h, 0.1, px, h / 2, pz, '#565c64');
+      B.p.add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: 0.5 }).add('box', 2.9, 0.07, 0.07, 0, h * 0.5, 0.8, '#565c64', { rz: -0.5 });
+    }
+    if (!bags) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) B.p.add('box', 0.66, 0.27, 0.36, -0.98 + c * 0.66 + (r % 2 ? 0.16 : 0), h + 0.14 + r * 0.27, 0.82, r % 2 ? '#b3a27a' : '#a8976f');
     addCol(x, h + 0.4, z, 1.3, 0.45, 0.95, ry);
     return;
   }
@@ -400,59 +478,92 @@ const CONC = '#b4b1a8';
 // A shipping container. Its long side runs along the frame's X.
 function container(R, x, y, z, ry, col) {
   frameAll(x, y, z, ry);
-  B.w.add('box', 6.06, 2.59, 2.44, 0, 1.295, 0, col || pick(CONT, R), { tex: 3.4, shade: 0.82 + R() * 0.28 });
+  const c = col || pick(CONT, R), shade = 0.82 + R() * 0.28;
+  if (put(M.conts, 0, 0, 0, flip(), { box: [6.06, 2.59, 2.44] }, tint(c, shade))) return;
+  B.w.add('box', 6.06, 2.59, 2.44, 0, 1.295, 0, c, { tex: 3.4, shade });
   B.p.add('box', 0.1, 2.3, 0.08, 3.04, 1.3, 0.55, '#2a2c30').add('box', 0.1, 2.3, 0.08, 3.04, 1.3, -0.55, '#2a2c30');
 }
-// A parked car in the current frame, long side along X.
-function carParts(R, col) {
+// A parked car in the current frame, long side along X. Returns how tall it is.
+// low: it is cover that enemies crouch behind and fire over, so no vans and nothing over 1.5 m.
+function carParts(R, col, low) {
+  const car = put(low ? M.lowCars : M.cars, 0, 0, 0, flip(), { in: low ? [4.3, 1.5, 1.95] : [4.5, 2.1, 2.0] }, tint(col));
+  if (car) return car.h;
   B.p.add('box', 4.2, 0.62, 1.8, 0, 0.64, 0, col).add('box', 2.2, 0.56, 1.6, -0.2, 1.22, 0, col, { shade: 0.9 });
   B.p.add('box', 2.26, 0.36, 1.64, -0.2, 1.2, 0, '#1a222e');
   for (const wx of [-1.3, 1.3]) for (const wz of [-0.86, 0.86]) B.p.add('cyl', 0.68, 0.22, 0.68, wx, 0.34, wz, '#1b1c20', { rx: H, seg: 10 });
   B.g.add('box', 0.06, 0.14, 0.34, 2.11, 0.72, 0.6, '#fff2c0').add('box', 0.06, 0.14, 0.34, 2.11, 0.72, -0.6, '#fff2c0');
   B.g.add('box', 0.06, 0.12, 0.3, -2.11, 0.74, 0.62, '#c8302a').add('box', 0.06, 0.12, 0.3, -2.11, 0.74, -0.62, '#c8302a');
+  return 1.44;
 }
 function jersey(x, z, col) {
+  if (put(col ? M.plastic : M.jersey, x, 0, z, flip(), { box: [2.0, 0.92, 0.62] })) return;
   B.p.add('box', 2.0, 0.34, 0.62, x, 0.17, z, col || CONC, { shade: 0.92 }).add('box', 2.0, 0.6, 0.3, x, 0.62, z, col || CONC);
   B.p.add('box', 2.0, 0.12, 0.32, x, 0.5, z, '#d8b84a');
 }
 function drum(R, x, y, z, col) {
-  B.p.add('cyl', 0.6, 0.9, 0.6, x, y + 0.45, z, col || pick(['#2f5f8a', '#b03a34', '#3f7a4a', '#5a5f66'], R), { seg: 9 });
+  const c = col || pick(['#2f5f8a', '#b03a34', '#3f7a4a', '#5a5f66'], R);
+  if (put(M.drums, x, y, z, spin(), { box: [0.6, 0.9, 0.6] }, tint(c).lerp(WHITE, 0.25))) return;
+  B.p.add('cyl', 0.6, 0.9, 0.6, x, y + 0.45, z, c, { seg: 9 });
   B.p.add('cyl', 0.63, 0.04, 0.63, x, y + 0.3, z, '#2a2c30', { seg: 9 }).add('cyl', 0.63, 0.04, 0.63, x, y + 0.62, z, '#2a2c30', { seg: 9 });
 }
-function cases(R, x, z, w, h, d, y0) { B.p.add('box', w, h, d, x, (y0 || 0) + h / 2, z, pick(['#4c5a3a', '#5a6248', '#3a3f46', '#6a5a3a', '#b08a5a'], R), { ry: R() * 0.2, shade: 0.9 + R() * 0.2 }); }
+function cases(R, x, z, w, h, d, y0) {
+  const c = pick(['#4c5a3a', '#5a6248', '#3a3f46', '#6a5a3a', '#b08a5a'], R), ry = R() * 0.2, shade = 0.9 + R() * 0.2;
+  if (put(M.crates, x, y0 || 0, z, ry + flip(), { box: [w, h, d], any: true })) return;
+  B.p.add('box', w, h, d, x, (y0 || 0) + h / 2, z, c, { ry, shade });
+}
+const WHITE = new THREE.Color(1, 1, 1);
 
 function coverModern(kind, tall, R, x, z, ry, th) {
   frameAll(x, 0, z, ry);
   const t = (R() * 3) | 0;
   if (tall) {
     if (kind === 'city') {
-      if (t === 0) { B.p.add('box', 2.0, 2.4, 0.45, 0, 1.2, 0, CONC).add('box', 2.1, 0.5, 0.9, 0, 0.25, 0, '#a5a29a').add('box', 1.2, 0.22, 0.47, 0.1, 1.55, 0, '#c8442a'); }
-      else if (t === 1) { B.p.add('box', 2.0, 2.3, 1.3, 0, 1.15, 0, '#3f6f8f').add('box', 2.3, 0.14, 1.7, 0, 2.38, 0.1, '#2a3038').add('box', 1.5, 0.8, 0.06, 0, 1.5, 0.66, '#1a2029'); B.g.add('box', 1.5, 0.22, 0.06, 0, 2.08, 0.67, '#ffd35a'); }
-      else { B.p.add('cyl', 1.3, 2.6, 1.3, -0.25, 1.3, 0, '#c9c2a8', { seg: 10 }).add('cone', 1.5, 0.4, 1.5, -0.25, 2.8, 0, '#3a3f46', { seg: 10 }).add('box', 0.62, 1.0, 0.62, 0.8, 0.5, 0.1, '#2f5f3f'); }
+      if (t === 0) { if (!put(M.wall, 0, 0, 0, flip(), { box: [2.0, 2.4, 0.95] })) B.p.add('box', 2.0, 2.4, 0.45, 0, 1.2, 0, CONC).add('box', 2.1, 0.5, 0.9, 0, 0.25, 0, '#a5a29a').add('box', 1.2, 0.22, 0.47, 0.1, 1.55, 0, '#c8442a'); }
+      else if (t === 1) {
+        if (!put(M.kiosk, 0, 0, 0, 0, { box: [2.1, 2.5, 1.5] })) { B.p.add('box', 2.0, 2.3, 1.3, 0, 1.15, 0, '#3f6f8f').add('box', 2.3, 0.14, 1.7, 0, 2.38, 0.1, '#2a3038').add('box', 1.5, 0.8, 0.06, 0, 1.5, 0.66, '#1a2029'); B.g.add('box', 1.5, 0.22, 0.06, 0, 2.08, 0.67, '#ffd35a'); }
+      } else {
+        if (!put(M.column, -0.25, 0, 0, spin(), { h: 3.0, var: 0.04 })) B.p.add('cyl', 1.3, 2.6, 1.3, -0.25, 1.3, 0, '#c9c2a8', { seg: 10 }).add('cone', 1.5, 0.4, 1.5, -0.25, 2.8, 0, '#3a3f46', { seg: 10 });
+        if (!put(M.bin, 0.85, 0, 0.1, spin(), { h: 1.0 })) B.p.add('box', 0.62, 1.0, 0.62, 0.8, 0.5, 0.1, '#2f5f3f');
+      }
     } else if (kind === 'port') {
       if (t === 0) { for (const dx of [-0.42, 0.42]) { drum(R, dx, 0, 0); drum(R, dx, 0.92, 0); } drum(R, 1.1, 0, 0.1); }
-      else if (t === 1) { B.w.add('cyl', 2.1, 1.0, 2.1, 0, 1.05, 0, '#a07a4a', { rx: H, seg: 12 }); B.p.add('cyl', 0.8, 1.2, 0.8, 0, 1.05, 0, '#3a3f46', { rx: H, seg: 8 }); }
+      else if (t === 1) { if (!put(M.reel, 0, 0, 0, flip(), { in: [2.2, 2.15, 1.2] })) { B.w.add('cyl', 2.1, 1.0, 2.1, 0, 1.05, 0, '#a07a4a', { rx: H, seg: 12 }); B.p.add('cyl', 0.8, 1.2, 0.8, 0, 1.05, 0, '#3a3f46', { rx: H, seg: 8 }); } }
       else { cases(R, 0, 0, 2.0, 0.8, 1.1); cases(R, 0.05, 0, 1.8, 0.75, 1.0, 0.8); cases(R, -0.1, 0, 1.5, 0.7, 0.95, 1.55); }
     } else {
       if (t === 0) {         // shelving rack
-        for (const px of [-0.95, 0.95]) B.p.add('box', 0.08, 2.4, 0.8, px, 1.2, 0, '#c8642a');
-        for (const sy of [0.12, 0.92, 1.72]) { B.p.add('box', 1.9, 0.06, 0.8, 0, sy, 0, '#5a5f66'); cases(R, -0.45, 0, 0.8, 0.55, 0.7, sy + 0.03); cases(R, 0.45, 0, 0.75, 0.62, 0.7, sy + 0.03); }
-      } else if (t === 1) { B.p.add('box', 0.95, 1.95, 0.75, -0.5, 0.98, 0, th.style === 'metro' ? '#b03a34' : '#8a8f96').add('box', 0.95, 1.95, 0.75, 0.5, 0.98, 0, th.style === 'metro' ? '#2f5f8a' : '#70757d'); B.g.add('box', 0.6, 0.8, 0.04, -0.5, 1.3, 0.38, '#cfe6ff').add('box', 0.6, 0.8, 0.04, 0.5, 1.3, 0.38, '#ffe6b0'); }
+        const old = () => {
+          for (const px of [-0.95, 0.95]) B.p.add('box', 0.08, 2.4, 0.8, px, 1.2, 0, '#c8642a');
+          for (const sy of [0.12, 0.92, 1.72]) { B.p.add('box', 1.9, 0.06, 0.8, 0, sy, 0, '#5a5f66'); cases(R, -0.45, 0, 0.8, 0.55, 0.7, sy + 0.03); cases(R, 0.45, 0, 0.75, 0.62, 0.7, sy + 0.03); }
+        };
+        if (put(M.racks, 0, 0, 0, 0, { box: [2.0, 2.4, 0.85] })) ghost(old); else old();
+      } else if (t === 1) {   // a pair of vending machines on a platform, switchgear cabinets in the garage
+        const metro = th.style === 'metro', pair = metro ? M.vend : M.cabinet;
+        const fit = { box: [0.95, 1.95, 0.75] }, a = put(pair, -0.5, 0, 0, 0, fit);
+        const b = a && (put(pair.filter((n) => n !== a.n), 0.5, 0, 0, 0, fit) || put([a.n], 0.5, 0, 0, 0, fit));      // two different machines where there are two
+        if (!a || !b) { B.p.add('box', 0.95, 1.95, 0.75, -0.5, 0.98, 0, metro ? '#b03a34' : '#8a8f96').add('box', 0.95, 1.95, 0.75, 0.5, 0.98, 0, metro ? '#2f5f8a' : '#70757d'); B.g.add('box', 0.6, 0.8, 0.04, -0.5, 1.3, 0.38, '#cfe6ff').add('box', 0.6, 0.8, 0.04, 0.5, 1.3, 0.38, '#ffe6b0'); }
+      }
       else { cases(R, -0.45, 0, 1.1, 1.1, 1.0); cases(R, 0.62, 0, 1.0, 1.0, 1.0); cases(R, 0.05, 0, 1.0, 1.0, 0.95, 1.1); }
     }
     addCol(x, 1.15, z, 1.0, 1.2, 0.6, ry);
   } else {
     let wide = false;
     if (kind === 'city' || (kind === 'indoor' && th.style === 'garage')) {
-      if (t === 0) { carParts(R, pick(CARS, R)); wide = true; }
-      else if (t === 1) { jersey(0, 0); B.p.add('cone', 0.34, 0.6, 0.34, 1.25, 0.3, 0.2, '#e0662a', { seg: 8 }); }
-      else { B.p.add('box', 1.9, 1.0, 1.0, 0, 0.62, 0, '#2f5f3f').add('box', 2.0, 0.1, 1.1, 0, 1.17, 0, '#24482f', { rx: 0.06 }); for (const wx of [-0.8, 0.8]) B.p.add('cyl', 0.2, 0.1, 0.2, wx, 0.1, 0.45, '#1b1c20', { rx: H }); }
+      if (t === 0) { carParts(R, pick(CARS, R), true); wide = true; }
+      else if (t === 1) { jersey(0, 0); if (!put(M.cone, 1.25, 0, 0.2, spin(), { h: 0.62 })) B.p.add('cone', 0.34, 0.6, 0.34, 1.25, 0.3, 0.2, '#e0662a', { seg: 8 }); }
+      else if (!put(M.dumps, 0, 0, 0, flip(), { box: [2.0, 1.25, 1.1] })) { B.p.add('box', 1.9, 1.0, 1.0, 0, 0.62, 0, '#2f5f3f').add('box', 2.0, 0.1, 1.1, 0, 1.17, 0, '#24482f', { rx: 0.06 }); for (const wx of [-0.8, 0.8]) B.p.add('cyl', 0.2, 0.1, 0.2, wx, 0.1, 0.45, '#1b1c20', { rx: H }); }
     } else if (kind === 'port') {
       if (t === 0) jersey(0, 0);
-      else if (t === 1) { B.w.add('box', 1.3, 0.14, 1.1, -0.3, 0.07, 0, '#9a7a4a'); cases(R, -0.3, 0, 1.15, 0.95, 0.95, 0.14); drum(R, 0.78, 0, 0.05); }
+      else if (t === 1) {
+        const old = () => { B.w.add('box', 1.3, 0.14, 1.1, -0.3, 0.07, 0, '#9a7a4a'); cases(R, -0.3, 0, 1.15, 0.95, 0.95, 0.14); };
+        if (put(M.pallets, -0.3, 0, 0, flip(), { in: [1.35, 1.2, 1.15] })) ghost(old); else old();
+        drum(R, 0.78, 0, 0.05);
+      }
       else { for (const dx of [-0.66, 0, 0.66]) drum(R, dx, 0, 0); B.p.add('box', 2.0, 0.16, 0.7, 0, 0.98, 0, '#9a7a4a'); }
     } else {
-      if (t === 0) { B.p.add('box', 2.0, 0.1, 0.5, 0, 0.48, 0, '#5a6a7a').add('box', 2.0, 0.6, 0.08, 0, 0.82, -0.22, '#5a6a7a'); for (const px of [-0.85, 0.85]) B.p.add('box', 0.1, 0.48, 0.44, px, 0.24, 0, '#3a3f46'); B.p.add('cyl', 0.5, 0.95, 0.5, 1.35, 0.48, 0, '#3a3f46'); }
+      if (t === 0) {          // platform bench and a litter bin
+        if (!put(M.bench, 0, 0, 0, 0, { box: [2.0, 0.95, 0.62] })) { B.p.add('box', 2.0, 0.1, 0.5, 0, 0.48, 0, '#5a6a7a').add('box', 2.0, 0.6, 0.08, 0, 0.82, -0.22, '#5a6a7a'); for (const px of [-0.85, 0.85]) B.p.add('box', 0.1, 0.48, 0.44, px, 0.24, 0, '#3a3f46'); }
+        if (!put(M.bin, 1.35, 0, 0, spin(), { h: 0.95 })) B.p.add('cyl', 0.5, 0.95, 0.5, 1.35, 0.48, 0, '#3a3f46');
+      }
       else if (t === 1) jersey(0, 0, '#d8662a');
       else { cases(R, -0.45, 0, 1.1, 1.1, 1.0); cases(R, 0.6, 0.05, 0.95, 0.9, 0.9); }
     }
@@ -480,9 +591,12 @@ function genPort(L, R, th, glows) {
     frameAll(p.x, 0, p.z, W.ryAt(s) + (R() - 0.5) * 0.5);
     const t = R();
     if (t < 0.35) { drum(R, 0, 0, 0); drum(R, 0.7, 0, 0.2); if (R() < 0.5) drum(R, 0.3, 0, 0.75); }
-    else if (t < 0.65) { B.w.add('box', 1.3, 0.14, 1.1, 0, 0.07, 0, '#9a7a4a'); cases(R, 0, 0, 1.15, 0.9, 0.95, 0.14); }
+    else if (t < 0.65) {
+      const old = () => { B.w.add('box', 1.3, 0.14, 1.1, 0, 0.07, 0, '#9a7a4a'); cases(R, 0, 0, 1.15, 0.9, 0.95, 0.14); };
+      if (put(M.pallets, 0, 0, 0, flip(), { in: [1.35, 1.2, 1.15] })) ghost(old); else old();
+    }
     else if (t < 0.85) jersey(0, 0);
-    else {                 // forklift
+    else if (!put(M.forklift, 0, 0, 0.3, H + flip(), { l: 3.3 })) {                 // forklift
       B.p.add('box', 1.2, 0.9, 2.0, 0, 0.75, 0, '#d8a02a').add('box', 1.1, 1.1, 0.1, 0, 1.7, -0.5, '#2a2c30').add('box', 1.1, 0.08, 1.2, 0, 2.25, 0, '#2a2c30');
       B.p.add('box', 0.1, 2.3, 0.1, -0.4, 1.15, 1.05, '#3a3f46').add('box', 0.1, 2.3, 0.1, 0.4, 1.15, 1.05, '#3a3f46').add('box', 0.12, 0.06, 1.1, -0.3, 0.2, 1.6, '#3a3f46').add('box', 0.12, 0.06, 1.1, 0.3, 0.2, 1.6, '#3a3f46');
       for (const wz of [-0.6, 0.65]) for (const wx of [-0.62, 0.62]) B.p.add('cyl', 0.6, 0.2, 0.6, wx, 0.3, wz, '#1b1c20', { rz: H, seg: 8 });
@@ -536,8 +650,8 @@ function genCity(L, R, th, glows) {
     for (let s2 = -8; s2 < L.end + 28; s2 += 7 + R() * 9) {      // parked cars
       const ry = W.ryAt(s2) + (side > 0 ? PI : 0), p = W.at(s2, side * (half - 3.25), 0, _a);
       frameAll(p.x, 0, p.z, ry);
-      carParts(R, pick(CARS, R));
-      addCol(p.x, 0.7, p.z, 2.1, 0.72, 0.9, ry);
+      const ch = carParts(R, pick(CARS, R)) / 2;
+      addCol(p.x, ch, p.z, 2.1, ch, 0.9, ry);
     }
   }
   for (let s = -10; s < L.end + 26; s += 4) { const p = W.at(s, 0, 0, _a); frameAll(p.x, 0, p.z, W.ryAt(s)); B.p.add('box', 1.8, 0.02, 0.14, 0, 0.012, 0, '#d8d2b0'); }
@@ -585,7 +699,7 @@ function genIndoor(L, R, th, glows) {
       if (R() < 0.35) return;
       const side = i % 2 ? 1 : -1, sc = st.s + 15, p = W.at(sc, side * (L.wallHalf(sc) - 1.9), 0, _a), ry = W.ryAt(sc);
       frameAll(p.x, 0, p.z, ry);
-      B.p.add('box', 14, 2.9, 2.7, 0, 2.0, 0, '#c9ced3').add('box', 14.05, 0.9, 2.74, 0, 2.4, 0, '#1a222e').add('box', 14.05, 0.3, 2.74, 0, 1.2, 0, th.stripe).add('box', 14, 0.5, 2.3, 0, 0.35, 0, '#2a2c30');
+      if (!put(M.train, 0, 0.02, 0, flip(), { box: [14, 3.5, 2.75] }, WHITE)) B.p.add('box', 14, 2.9, 2.7, 0, 2.0, 0, '#c9ced3').add('box', 14.05, 0.9, 2.74, 0, 2.4, 0, '#1a222e').add('box', 14.05, 0.3, 2.74, 0, 1.2, 0, th.stripe).add('box', 14, 0.5, 2.3, 0, 0.35, 0, '#2a2c30');
       addCol(p.x, 1.9, p.z, 7, 1.9, 1.4, ry);
     });
   } else {
@@ -596,7 +710,7 @@ function genIndoor(L, R, th, glows) {
         const p = W.at(s, side * (wh - 2.3), 0, _a), ry = W.ryAt(s);
         frameAll(p.x, 0, p.z, ry);
         B.p.add('box', 0.12, 0.02, 4.2, 1.35, 0.012, 0, '#e8e6dc');
-        if (R() < 0.3) { frameAll(p.x, 0, p.z, ry + H); carParts(R, pick(CARS, R)); addCol(p.x, 0.7, p.z, 2.1, 0.72, 0.9, ry + H); }
+        if (R() < 0.3) { frameAll(p.x, 0, p.z, ry + H); const ch = carParts(R, pick(CARS, R)) / 2; addCol(p.x, ch, p.z, 2.1, ch, 0.9, ry + H); }
       }
     }
     for (let s = -10; s < L.end + 26; s += 4) { const p = W.at(s, 0, 0, _a); frameAll(p.x, 0, p.z, W.ryAt(s)); B.p.add('box', 1.8, 0.02, 0.14, 0, 0.012, 0, '#e0b02a'); }
@@ -648,7 +762,7 @@ function buildSky(th, g) {
 
 // ---------- build a stage ----------
 function disposeGroup(g) {
-  g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isSprite && o.material) o.material.dispose(); });
+  g.traverse((o) => { if (o.userData.shared) { if (o.dispose) o.dispose(); return; } if (o.geometry) o.geometry.dispose(); if (o.isSprite && o.material) o.material.dispose(); });        // prop models are shared between stages
   if (g.parent) g.parent.remove(g);
 }
 
@@ -665,6 +779,8 @@ export function buildLevel(def) {
   const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind });
   B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch() };
   const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor';
+  INST = modern && TUNE.propModels ? {} : null; RV = rng(def.seed * 131 + 7); GHOST = 0; W.propStats = null;
+  if (!INST) releaseScene(new Set());
   W.mats.bldg.emissiveIntensity = th.stars ? 1 : 0.55;
   const glows = [];
 
@@ -797,7 +913,8 @@ export function buildLevel(def) {
     g.add(new THREE.Points(lg, W.mats.lantern));
   }
   buildSky(th, g);
-  B = null;
+  if (INST) flushProps(g);
+  B = null; INST = null;
   return L;
 }
 

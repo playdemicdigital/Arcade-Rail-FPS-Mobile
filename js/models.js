@@ -303,7 +303,12 @@ export async function setCustom(slot, buffer, name, turn, source) {
   const holder = new THREE.Group(), outer = new THREE.Group();
   holder.add(scene); outer.add(holder);
   let scale;
-  if (s.kind === 'gun') {
+  if (s.kind === 'scene') {
+    // Scenery keeps the size it was made at: the level scales each copy as it places it. Long things are laid along X.
+    scale = 1;
+    scene.position.set(-ctr.x, -box.min.y, -ctr.z);
+    holder.rotation.y = (s.long !== false && size.z > size.x * 1.08 ? H : 0) + (turn || 0) * H;
+  } else if (s.kind === 'gun') {
     const alongX = size.x > size.z;
     scale = s.fit / Math.max(size.x, size.z);
     scene.position.set(-ctr.x, -ctr.y, -ctr.z);
@@ -317,6 +322,40 @@ export async function setCustom(slot, buffer, name, turn, source) {
   holder.scale.setScalar(scale);
   custom[slot] = { scene: outer, clips: gltf.animations || [], skinned, name: name || 'model.glb', turn: turn || 0, buffer, source: source || 'device' };
   listeners.forEach((fn) => fn(slot));
+}
+
+// A scenery model ready for instancing: its meshes baked into one frame (centred, standing on y = 0) and its size.
+// Returns null until the slot has a model. Shared by every copy in a level, so nothing here is disposed with a level.
+export function sceneParts(slot) {
+  const c = custom[slot];
+  if (!c) return null;
+  if (c.parts) return c.parts;
+  c.scene.updateMatrixWorld(true);
+  const parts = [], box = new THREE.Box3();
+  c.scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const g = o.geometry.clone();
+    for (const k of ['skinIndex', 'skinWeight']) if (g.attributes[k]) g.deleteAttribute(k);
+    g.applyMatrix4(o.matrixWorld);
+    g.computeBoundingBox(); box.union(g.boundingBox);
+    const src = Array.isArray(o.material) ? o.material[0] : o.material;
+    const map = (src && src.map) || null;
+    parts.push({ geometry: g, material: new THREE.MeshLambertMaterial({ map, color: map ? 0xffffff : (src && src.color ? src.color.clone() : 0xffffff), emissive: map ? 0x141414 : 0x000000, emissiveMap: map }) });
+  });
+  if (!parts.length) return null;
+  const ctr = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  for (const p of parts) { p.geometry.translate(-ctr.x, -box.min.y, -ctr.z); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); }
+  let tris = 0; for (const p of parts) tris += (p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count) / 3;
+  return (c.parts = { parts, size, tris: Math.round(tris) });
+}
+
+// Hand back the graphics memory of scenery models that the stage just built does not use. They stay loaded, and are
+// sent to the graphics card again the next time a stage needs them.
+export function releaseScene(keep) {
+  for (const [slot, c] of Object.entries(custom)) {
+    if (!c.parts || keep.has(slot)) continue;
+    for (const p of c.parts.parts) { p.geometry.dispose(); if (p.material.map) p.material.map.dispose(); }
+  }
 }
 
 export function clearCustom(slot) {
@@ -344,17 +383,31 @@ export function loadSet(set, onProgress) {
   if (setLoads[set]) return setLoads[set];
   return (setLoads[set] = (async () => {
     const index = await getIndex();
-    const slots = Object.keys(index).filter((k) => SLOT[k] && (SLOT[k].set || 'west') === set && index[k] && index[k].file);
-    let done = 0;
-    await Promise.all(slots.map(async (slot) => {
-      shipped[slot] = index[slot];
-      try {
-        const buf = await fetchModel(index[slot].file);
-        if (!custom[slot] || custom[slot].source !== 'device') await setCustom(slot, buf, index[slot].file, index[slot].turn || 0, 'shipped');
-      } catch (e) { console.warn('Model ' + slot + ' did not load; using the stand-in.', e); }
-      done++; if (onProgress) onProgress(done, slots.length);
-    }));
-    return slots.length;
+    const slots = Object.keys(index).filter((k) => SLOT[k] && SLOT[k].kind !== 'scene' && (SLOT[k].set || 'west') === set && index[k] && index[k].file);
+    return loadSlots(index, slots, onProgress);
+  })());
+}
+async function loadSlots(index, slots, onProgress) {
+  let done = 0;
+  await Promise.all(slots.map(async (slot) => {
+    shipped[slot] = index[slot];
+    try {
+      const buf = await fetchModel(index[slot].file);
+      if (!custom[slot] || custom[slot].source !== 'device') await setCustom(slot, buf, index[slot].file, index[slot].turn || 0, 'shipped');
+    } catch (e) { console.warn('Model ' + slot + ' did not load; using the stand-in.', e); }
+    done++; if (onProgress) onProgress(done, slots.length);
+  }));
+  return slots.length;
+}
+// Scenery props are loaded by the kind of place a stage is set in (port, city, garage, metro), the first time one is played.
+const areaLoads = {};
+export function loadArea(area, onProgress) {
+  if (!area) return Promise.resolve(0);
+  if (areaLoads[area]) return areaLoads[area];
+  return (areaLoads[area] = (async () => {
+    const index = await getIndex();
+    const slots = Object.keys(index).filter((k) => SLOT[k] && SLOT[k].kind === 'scene' && (SLOT[k].areas || []).includes(area) && index[k] && index[k].file && !custom[k]);
+    return loadSlots(index, slots, onProgress);
   })());
 }
 export const setLoaded = (set) => !!setLoads[set];

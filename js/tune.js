@@ -75,6 +75,7 @@ export const SCHEMA = [
   { k: 'showHits', tab: 'Debug', label: 'Show hit zones', type: 'bool', def: false },
   { k: 'unlockAll', tab: 'Debug', label: 'Unlock every stage', type: 'bool', def: false },
   { k: 'ownAll', tab: 'Debug', label: 'Own every gun', type: 'bool', def: false },
+  { k: 'propModels', tab: 'Debug', label: 'Realistic prop models in Harbor City', type: 'bool', def: true, help: 'Off draws the simple shapes instead. Takes effect when a stage starts.' },
 ];
 
 export const TUNE = {};
