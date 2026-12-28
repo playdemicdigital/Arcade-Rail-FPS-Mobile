@@ -6,7 +6,7 @@ import { makeModel } from './models.js';
 import { TEX } from './build.js';
 import { W } from './world.js';
 import { FX } from './fx.js';
-import { sfx } from './audio.js';
+import { sfx, Audio } from './audio.js';
 import { G } from './ctx.js';
 import { clamp, lerp, damp, smooth, rand, pick, angDiff } from './util.js';
 
@@ -93,6 +93,7 @@ export function spawnEnemy(type, stop, opt) {
   INIT[def.boss ? 'boss' : type](e, stop, opt || {});
   face(e);
   sync(e, 0);
+  sfx.spawn(e);
   return e;
 }
 
@@ -132,7 +133,7 @@ const INIT = {
     e.pos.copy(W.at(e.rs, 0, e.def.hover || 0, _a));
     e.plan = 0; e.act = 'enter'; e.at = 0; e.rage = false; e.cannonDmg = 0; e.volleyLeft = 0; e.gang = 0; e.drops = [0.66, 0.33];
     E.boss = e;
-    sfx.bossRoar();
+    sfx.bossRoar(e);
   },
 };
 
@@ -151,7 +152,7 @@ function shoot(e, dmg, muzzleY) {
   _b.copy(G.eye); _b.y -= 0.25; _b.x += rand(-0.2, 0.2);
   FX.tracer(_a, _b, 0xff6a4a);
   FX.puff(_a, { flash: true, color: 0xffa060, size: 1.1, life: 0.09 });
-  sfx.enemyShot();
+  sfx.enemyShot(e);
   G.hooks.hurt(dmg, e.pos);
 }
 
@@ -207,12 +208,12 @@ const UPDATE = {
     W.at(e.rs, e.lat * clamp(d / 10, 0, 1) + Math.sin(e.t * 2.3 + e.ph) * 1.7 * clamp((d - 3) / 8, 0, 1), 0, e.pos);
     e.charge = clamp(1 - (d - 2) / (e.rs0 - 2), 0, 1);
     e.beep -= dt;
-    if (e.beep <= 0) { e.beep = lerp(0.55, 0.09, e.charge); sfx.fuse(); FX.sparks(_a.copy(e.pos).setY(e.def.sparkY || 1.55), 2, 0xffd060, 2, 0.5); }
+    if (e.beep <= 0) { e.beep = lerp(0.55, 0.09, e.charge); sfx.fuse(e.pos); FX.sparks(_a.copy(e.pos).setY(e.def.sparkY || 1.55), 2, 0xffd060, 2, 0.5); }
     face(e, dt);
     e.m.pose(dt, { t: e.t, spin: 11, moving: true });
     if (d < 2) {            // reached the player
       e.alive = false; e.silent = true;
-      FX.explosion(_a.copy(e.pos).setY(0.9), 1.1); sfx.boom();
+      FX.explosion(_a.copy(e.pos).setY(0.9), 1.1); sfx.boom(e.pos);
       G.hooks.hurt(e.def.dmg, e.pos);
     }
   },
@@ -277,12 +278,12 @@ const UPDATE = {
         e.charge = -1; e.act = 'stun'; e.at = 2.2; e.flash = 1;
         G.hooks.bounty(500, _a.copy(e.pos).setY(top * 0.9), 'INTERRUPTED');
         G.hooks.callout('INTERRUPTED!', 0.9);
-        FX.explosion(_a.copy(e.pos).setY(def.hover ? e.pos.y : top * 0.6), 0.8); sfx.boom();
+        FX.explosion(_a.copy(e.pos).setY(def.hover ? e.pos.y : top * 0.6), 0.8); sfx.boom(e.pos);
       } else if (e.charge >= 1) {
         e.charge = -1;
         _a.copy(e.pos); _a.y += (def.muzzleY != null ? def.muzzleY : 2.6) * e.scale;
         FX.puff(_a, { flash: true, color: 0xffa040, size: 4, life: 0.14 }); FX.tracer(_a, _b.copy(G.eye).setY(G.eye.y - 0.3), 0xff5030);
-        sfx.boom(); G.hooks.hurt(2, e.pos);
+        sfx.boom(e.pos); G.hooks.hurt(2, e.pos);
         e.act = 'idle'; e.at = rage ? 0.9 : 1.4;
       }
     }
@@ -309,7 +310,7 @@ function lob(from, kind) {
   if (rocket) { spark.position.z = -0.6; spark.scale.setScalar(1.3); } else { spark.position.y = 0.34; spark.scale.setScalar(0.7); }
   g.add(body, spark); W.group.add(g);
   e.m = { root: g, dispose() { geo.dispose(); body.material.dispose(); spark.material.dispose(); }, flash() {}, pose() {} };
-  sfx.fuse();
+  sfx.launch(kind, from);
 }
 
 export function spawnTarget(kind, pos, extra) {
@@ -334,7 +335,23 @@ export function spawnTarget(kind, pos, extra) {
 let canGeo = null;
 
 // ---------- frame update ----------
+// Which engines, rotors and motors can be heard, and how loud: the nearest of each kind sets it, more of them add a little.
+const BOSSLOOP = { guntruck: 'loop_truck', gunship: 'loop_heli', boilerbill: 'loop_steam', ironbaron: 'loop_steam' };
+const _mach = {};
+function machines() {
+  for (const k of Object.keys(_mach)) _mach[k] = 0;
+  for (const e of E.list) {
+    if (!e.alive || !e.isEnemy) continue;
+    const key = e.def.boss ? BOSSLOOP[e.def.slot] : e.type === 'drone' ? (e.def.slot === 'quadcopter' ? 'loop_drone' : 'loop_buzzard') : e.type === 'roller' ? 'loop_rover' : null;
+    if (!key) continue;
+    const near = 1 / (1 + e.pos.distanceTo(G.eye) / (e.def.boss ? 34 : 13));
+    _mach[key] = Math.min(1, Math.max(_mach[key] || 0, near) + (_mach[key] ? 0.08 : 0));
+  }
+  Audio.machines(_mach);
+}
+
 export function updateEntities(dt) {
+  machines();
   for (let i = E.list.length - 1; i >= 0; i--) {
     const e = E.list[i];
     e.t += dt;
@@ -349,7 +366,7 @@ export function updateEntities(dt) {
       if (e.rocket) e.m.root.lookAt(G.eye); else { e.m.root.rotation.x += dt * 9; e.m.root.rotation.z += dt * 5; }
       e.charge = k;
       placeSpheres(e, 1);
-      if (k >= 1) { e.alive = false; FX.explosion(e.pos, 0.8); sfx.boom(); G.hooks.hurt(1, e.pos); }
+      if (k >= 1) { e.alive = false; FX.explosion(e.pos, 0.8); sfx.boom(e.pos); G.hooks.hurt(1, e.pos); }
     } else if (e.kind === 'crate') { e.m.root.rotation.y += dt * 0.8; }
     if (!e.alive) { drop(e); E.list.splice(i, 1); }
   }
@@ -431,7 +448,7 @@ export function damage(e, dmg, crit, point) {
   if (!e.alive) return false;
   if (!e.isEnemy) {
     e.alive = false;
-    if (e.kind === 'can') { sfx.can(); FX.sparks(e.pos, 8, 0xfff0c0, 5, 0.6); FX.debris(e.pos, 3, [e.col], 5, 0.09); G.hooks.bounty(50, e.pos, ''); }
+    if (e.kind === 'can') { sfx.can(e.pos); FX.sparks(e.pos, 8, 0xfff0c0, 5, 0.6); FX.debris(e.pos, 3, [e.col], 5, 0.09); G.hooks.bounty(50, e.pos, ''); }
     else if (e.kind === 'tnt') explode(_a.copy(e.pos).setY(0.6), 5, 7, true);
     else if (e.kind === 'dyn') { G.hooks.bounty(60, e.pos, ''); explode(e.pos, 2.6, 3, true, 0.7); }
     else if (e.kind === 'crate') { FX.debris(_a.copy(e.pos).setY(0.4), 7, ['#8a5a34', '#6b4226'], 4, 0.14); FX.sparks(_a, 12, 0xffe090, 5, 0.8); G.hooks.give(e.item, e.pos); }
@@ -444,7 +461,7 @@ export function damage(e, dmg, crit, point) {
   if (e.def.human) { FX.puff(point, { color: 0x77726a, size: 0.22, grow: 2.2, life: 0.22, alpha: 0.55 }); FX.sparks(point, crit ? 4 : 2, 0xffe6b0, 3, 0.3); }
   else FX.sparks(point, crit ? 9 : 5, crit ? 0xffe890 : 0xffb060, 5, 0.3);
   if (e.hp <= 0) { kill(e, crit); return true; }
-  crit ? sfx.crit() : sfx.hit();
+  sfx.hit(e, crit);
   return true;
 }
 
@@ -457,19 +474,19 @@ function kill(e, crit) {
   const scrap = SCRAP[e.def.slot] || SCRAP[e.type] || SCRAP.grunt;
   if (e.type === 'roller') { explode(mid, 3.4, 4, true); }
   else if (e.def.boss) {
-    for (let i = 0; i < 6; i++) setTimeout(() => { if (G.mode === 'play') { FX.explosion(_a.copy(mid).add(_c.set(rand(-1.5, 1.5), rand(-1.5, 2), rand(-1, 1))), 1.2); sfx.boom(); } }, i * 170);
+    for (let i = 0; i < 6; i++) setTimeout(() => { if (G.mode === 'play') { FX.explosion(_a.copy(mid).add(_c.set(rand(-1.5, 1.5), rand(-1.5, 2), rand(-1, 1))), 1.2); sfx.boom(_a); } }, i * 170);
     FX.debris(mid, 40, scrap, 9, 0.3);
     for (const o of E.list) if (o !== e && o.alive && (o.isEnemy || o.kind === 'dyn')) { o.alive = false; o.silent = true; if (o.isEnemy && o.def.human) fall(o); else FX.scrap(o.pos, ['#4a505a', '#a9b2b6'], 1); }
     E.boss = null;
-  } else if (e.def.human) { fall(e); sfx.down(); }
-  else { FX.scrap(mid, scrap, k); sfx.kill(); }
+  } else if (e.def.human) { fall(e); sfx.down(e); if (crit) sfx.crit(); }
+  else { FX.scrap(mid, scrap, k); sfx.kill(e); if (crit) sfx.crit(); }
   G.hooks.kill(e, crit, mid);
 }
 
 // Blast: hurts everything shootable nearby, and the player if it is close and not their own doing.
 export function explode(pos, radius, dmg, byPlayer, k) {
   const p = pos.clone();
-  FX.explosion(p, k || (radius > 4 ? 1.5 : 1)); sfx.boom();
+  FX.explosion(p, k || (radius > 4 ? 1.5 : 1)); sfx.boom(p);
   for (const e of E.list.slice()) {
     if (!e.alive || !e.hittable || e.kind === 'can' || e.kind === 'crate') continue;
     _c.copy(e.pos); if (e.isEnemy && e.type !== 'drone') _c.y += 1;

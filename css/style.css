@@ -377,7 +377,7 @@ body.sheet-models .devbtn { display: none; }
   #stages .bar #setTabs { order: 3; flex: 1 1 100%; margin-right: -62px; }
   #stages .bar #setTabs button { flex: 1; }
   #stages .bar .stars-total { order: 2; }
-  .tabs button { padding: 6px 2px; flex: 1 1 0; min-width: 0; font-size: 12px; letter-spacing: 0.02em; }
+  .tabs button { padding: 6px 10px; flex: 1 0 auto; font-size: 12px; letter-spacing: 0.04em; }        /* eight tabs: they scroll sideways */
 }
 
 /* ---------- gun switching ---------- */

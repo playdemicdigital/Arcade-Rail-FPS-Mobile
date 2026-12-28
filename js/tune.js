@@ -3,7 +3,7 @@
 // Values are kept in this browser only (localStorage). "Copy values" in the panel exports them as text.
 const KEY = 'rivetgulch.dev.v1';
 
-export const TABS = ['Aim', 'Camera', 'Light', 'Guns', 'Enemies', 'Player', 'Debug'];
+export const TABS = ['Aim', 'Camera', 'Light', 'Guns', 'Enemies', 'Player', 'Audio', 'Debug'];
 
 // type: range (default) or bool. unit is only shown next to the number.
 export const SCHEMA = [
@@ -75,6 +75,16 @@ export const SCHEMA = [
   { k: 'showHits', tab: 'Debug', label: 'Show hit zones', type: 'bool', def: false },
   { k: 'unlockAll', tab: 'Debug', label: 'Unlock every stage', type: 'bool', def: false },
   { k: 'ownAll', tab: 'Debug', label: 'Own every gun', type: 'bool', def: false },
+  { k: 'samples', tab: 'Audio', label: 'Recorded sounds and music', type: 'bool', def: true, help: 'Off plays the old synthesized sounds and tune instead.' },
+  { k: 'volMaster', tab: 'Audio', label: 'Overall loudness', unit: 'x', min: 0.3, max: 2, step: 0.05, def: 1, help: 'Everything together, after the sound-effect and music switches.' },
+  { k: 'volGuns', tab: 'Audio', label: 'Your guns', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
+  { k: 'volFx', tab: 'Audio', label: 'Hits, explosions and enemy fire', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
+  { k: 'volVoice', tab: 'Audio', label: 'Voices', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.9, help: 'Enemy shouts, cries and boss roars, and your own grunt when hit.' },
+  { k: 'volSteps', tab: 'Audio', label: 'Your footsteps', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.7 },
+  { k: 'stride', tab: 'Audio', label: 'Footstep spacing', unit: 'm', min: 0.8, max: 3, step: 0.05, def: 1.8, help: 'Metres covered between footsteps while you move.' },
+  { k: 'volMach', tab: 'Audio', label: 'Drones, engines and rotors', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.8 },
+  { k: 'volAmb', tab: 'Audio', label: 'Background of the place', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.6 },
+  { k: 'volMusic', tab: 'Audio', label: 'Music', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
   { k: 'photoTex', tab: 'Debug', label: 'Realistic surface textures', type: 'bool', def: true, help: 'Off shows the old drawn textures. Building colours follow when a stage starts.' },
   { k: 'propModels', tab: 'Debug', label: 'Realistic prop models in Harbor City', type: 'bool', def: true, help: 'Off draws the simple shapes instead. Takes effect when a stage starts.' },
 ];

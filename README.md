@@ -26,9 +26,11 @@ When you publish changed files, bump `VERSION` in `sw.js`.
 | `js/models.js` | Built-in stand-in models and the GLB loader. |
 | `js/build.js` | Geometry batching, the drawn stand-in textures, and the loader for the photo textures in `tex/`. |
 | `js/hud.js`, `js/ui.js`, `js/input.js` | In-game display, menus, touch controls. |
-| `js/fx.js`, `js/audio.js` | Particles and synthesized sound. |
+| `js/fx.js` | Particles, shells and smoke. |
+| `js/audio.js` | Sound: the player for the recorded sounds, loops and music, and the synthesized stand-ins. |
 | `models/` | The Tripo models, one base64 text file per slot, listed in `models/index.json`. |
 | `posters/` | Renders of the models, used for the gun pictures in the Armory. |
+| `audio/` | Recorded sounds, voices, loops and music, one base64 text file each, listed in `audio/index.json`. |
 | `tex/` | Photo textures for the ground, walls, building fronts and skies. |
 | `ui/` | HUD and menu art: the icon sheet, button plates, logo, panel textures, mission pictures and gun silhouettes. |
 
@@ -140,7 +142,28 @@ tint any of it with a CSS mask.
 - A file address inside a CSS variable is always given whole (`asset()` in `js/util.js`), because browsers do not agree
   on what a relative one is relative to.
 
+## Sound
+
+The sound effects, footsteps, enemy voices, machine loops, place ambiences and music were generated with ElevenLabs
+(sound effects models v3 and v2, Music v2.5) and prepared by `tools/make_audio.py` (not in this folder): trimmed to the
+sound itself, levelled, faded out and saved as mono MP3 (ambience and music in stereo), then stored as base64 text so
+every host serves them. `audio/index.json` maps each file to its length in seconds.
+
+- A sound key such as `pistol` has numbered takes (`pistol_1`, `pistol_2`); one is picked at random, never the same
+  twice running, with a slight change of pitch. `SND` in `js/audio.js` sets each key's level, mixing bus and spacing.
+- Sounds with a position (enemy fire, voices, explosions, impacts) get quieter with distance and pan left or right.
+- `sfx.*` is one function per game event. It plays the recorded sound when its file is loaded and the old synthesized
+  one when it is not, so the game is never silent while files arrive or if they are missing.
+- Loops (drone motors, the truck, the helicopter, steam, ambience, music) are played by `Looper`, which fades each pass
+  into the next, so no file needs perfect loop points.
+- Files are fetched with the campaign that uses them (`CORE` and `GROUP`), ambience and music one at a time, and
+  decoded after the first tap, which is when browsers allow sound.
+- Footsteps play while the rail carries you along, on dirt, gravel or concrete depending on the place.
+- Developer panel, Audio tab: a volume for each group, footstep spacing, overall loudness, and a switch back to the
+  synthesized sounds and tune.
+
 ## Credits
 
 Three.js (MIT, see `vendor/THREE-LICENSE.txt`). Fonts: Rye, Saira Condensed and Saira Stencil One (OFL, see
-`fonts/LICENSE.txt`). Models generated with Tripo. Textures, skies and UI art generated with Higgsfield.
+`fonts/LICENSE.txt`). Models generated with Tripo. Textures, skies and UI art generated with Higgsfield. Sound effects, voices and music
+generated with ElevenLabs.

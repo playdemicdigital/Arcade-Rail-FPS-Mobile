@@ -221,11 +221,13 @@ function ejectShell(w, wait) {
   portPos(_e);
   _f.set(rand(0.7, 1.3) * k, rand(1.7, 2.5) * k, rand(0.05, 0.35) * k);       // up and over, so it clears the gun before it drops
   FX.shell(sh.kind, _e, _f, sh.len * z, sh.r * z, wait || 0);
+  sfx.shell(sh.kind);
 }
 // A revolver or a break-action keeps its empties until it is reloaded, then drops them all at once.
 function dumpShells(w, n) {
   const sh = w.shell;
   if (!sh || !TUNE.shells) return;
+  for (let i = 0; i < Math.min(n, 3); i++) setTimeout(() => sfx.shell(sh.kind), 90 * i);
   const z = TUNE.shellSize;
   for (let i = 0; i < n; i++) {
     portPos(_e); _e.x += rand(-0.012, 0.012); _e.y += rand(-0.01, 0.01);
@@ -250,7 +252,7 @@ function startReload() {
   const w = WEAPONS[P.weapon], mag = magOf(P.weapon);
   if (P.reloadT > 0 || P.swapT > 0 || P.ammo >= mag) return;
   P.reloadT = reloadSpan(); P.autoReload = 0;
-  sfx.reload();
+  sfx.reload(P.weapon, P.reloadT);
   if (w.shell && w.shell.on === 'reload') dumpShells(w, Math.min(mag - P.ammo, 12));
 }
 
@@ -344,7 +346,7 @@ function fire(w) {
       if (damage(res.e, dmg, res.crit, _a)) { hit = true; crit = crit || res.crit; if (wasAlive && !res.e.alive) killed = true; }
     } else if (res) {
       FX.sparks(_a, 3, 0xffd9a0, 3, 0.4);
-      if (i === 0) { FX.puff(_a, { color: 0x9a8570, size: 0.35, grow: 2.4, life: 0.35, alpha: 0.6 }); sfx.wall(); }
+      if (i === 0) { FX.puff(_a, { color: 0x9a8570, size: 0.35, grow: 2.4, life: 0.35, alpha: 0.6 }); sfx.wall(_a); }
     }
   }
   FX.puff(_b, { flash: true, color: 0xffd28a, size: w.flash || 0.34, grow: 1.3, life: 0.05 });
@@ -352,7 +354,7 @@ function fire(w) {
   if (w.shell && w.shell.on === 'fire') ejectShell(w, w.shell.delay);
   FX.light(_b, 0xffc27a, 55);
   FX.shake(0.05 * w.kick * TUNE.recoil);
-  (sfx[w.sfx] || sfx.shot)();
+  sfx.gun(P.weapon);
   G.hooks.shot(hit, crit, killed, w.weight || 1);
   if (P.ammo <= 0) P.autoReload = 0.12;
 }

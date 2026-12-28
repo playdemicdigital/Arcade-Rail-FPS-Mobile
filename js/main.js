@@ -56,7 +56,7 @@ G.hooks.hurt = (n, from) => {
   if (P.hp <= 0) { setPhase('dead'); input.enabled = false; resetInput(); music.stop(); sfx.fail(); FX.shake(1.4); }
 };
 G.hooks.give = (item, pos) => {
-  sfx.pickup();
+  sfx.pickup(item);
   if (item === 'hp') {
     if (P.hp >= TUNE.hearts) { G.stats.score += 300; FX.popup(pos, 'FULL HEALTH ' + money(300), '#39c5b0', 1.2); }
     else { P.hp = Math.min(TUNE.hearts, P.hp + TUNE.heal); FX.popup(pos, 'HEALTH +' + TUNE.heal, '#39c5b0', 1.4); }
@@ -87,9 +87,13 @@ function startStage(idx) {
   G.mode = 'play'; setPhase('intro'); devHeld = false;
   resetInput(); input.enabled = true;
   callout(G.def.name, 2.0, `Mission ${String(stageNo(idx) + 1).padStart(2, '0')}`);
-  music.style(G.set.music); music.play('ride');
+  music.style(G.set.music); music.play('ride'); Audio.ambience(placeOf(G.def)); G.stepD = 0;
   if (stageNo(idx) === 0) hint(input.touched || 'ontouchstart' in window ? 'Left thumb aims · right thumb fires' : 'Move the mouse to aim · click to fire', 6);
 }
+
+// What the player's boots land on in each kind of place.
+const SURFACE = { town: 'dirt', canyon: 'dirt', mine: 'gravel', port: 'concrete', city: 'concrete', garage: 'concrete', metro: 'concrete' };
+const placeOf = (def) => { const th = THEMES[def.theme]; return th.style || th.kind; };
 
 // Fetch the campaign's models if they are not here yet, then start. Stand-ins cover anything that fails to load.
 let starting = false;
@@ -101,7 +105,8 @@ async function playStage(idx) {
     let shown = false;
     const timer = setTimeout(() => { shown = true; toast('Loading models…', 30); }, 250);
     const textures = loadTextures(idx);          // fetched alongside the models
-    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }).then(() => loadArea(areaOf(idx), (d, t) => { if (shown) toast(`Loading scenery ${d}/${t}…`, 30); })).then(() => textures), new Promise((r) => setTimeout(r, 30000))]);
+    const sounds = Promise.race([Audio.prepare(set, placeOf(LEVELS[idx])), new Promise((r) => setTimeout(r, 6000))]);       // a stage never waits long for its sounds
+    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }).then(() => loadArea(areaOf(idx), (d, t) => { if (shown) toast(`Loading scenery ${d}/${t}…`, 30); })).then(() => textures).then(() => sounds), new Promise((r) => setTimeout(r, 30000))]);
     clearTimeout(timer);
     if (shown) toast('Ready.', 0.6);
   } catch (e) { console.warn(e); }
@@ -188,6 +193,7 @@ function updatePlay(dt) {
     const target = st ? st.s : L.end, remain = target - G.railS;
     const sp = TUNE.jog * clamp(remain / 2.4 + 0.2, 0.2, 1);
     G.railS = Math.min(target, G.railS + sp * dt); pace = sp / TUNE.jog;
+    if ((G.stepD = (G.stepD || 0) + sp * dt) >= TUNE.stride) { G.stepD = 0; sfx.step(SURFACE[placeOf(G.def)] || 'dirt', 0.55 + 0.45 * pace); }
     if (st && remain < 7) lookS = lerp(G.railS + 8, st.s + 12, 1 - Math.max(0, remain) / 7);
     if (st && !st.preDone && G.railS > st.s - 19) {       // drones that swoop in while you walk
       st.preDone = true;
@@ -234,6 +240,7 @@ function showTitleScene() {
   resetEntities(); FX.reset();
   G.layout = buildLevel(G.def);
   setTorch(true);                 // no flashlight on the menu backdrop
+  Audio.ambience(placeOf(G.def));
   P.rig.visible = false;
   G.mode = 'title';
 }
@@ -269,6 +276,7 @@ const dev = {
     if (key === 'magSize') setWeapon(P.weapon);
     if (key === 'torchOn' || key === 'torchAll' || key === 'torchDim') setTorch(G.mode === 'title');
     if (key === 'photoTex') setPhoto(TUNE.photoTex);
+    if (key === 'samples' || /^vol/.test(key)) Audio.apply();
     if ((key === 'ownAll' || key === 'priceMul') && UI.open === 'armory') UI.show('armory');
   },
   inStage: () => (G.mode === 'play' || G.mode === 'paused') && G.layout && G.phase !== 'done',
@@ -299,6 +307,7 @@ function frame(now) {
   else if (G.mode === 'title') titleCam(real);
   else if (G.mode === 'result') FX.update(dt);
   renderWorld();
+  Audio.listen(W.camera);
   // Drop the resolution a step if the phone cannot keep up.
   frames++; frameAcc += real;
   if (frames >= 120) { const avg = frameAcc / frames; frames = 0; frameAcc = 0; if (avg > 0.027 && pr > 1) { pr = Math.max(1, pr - 0.25); W.renderer.setPixelRatio(pr); resizeWorld(); } }
@@ -344,6 +353,7 @@ async function boot(hot) {
   music.style(G.set.music); music.play('calm');
   // Warm up the campaign played last, so its first stage starts at once.
   setPhoto(TUNE.photoTex); loadTextures(G.idx);          // the backdrop's textures swap in as they arrive
+  Audio.prepare(G.def.set || 'west', placeOf(G.def));     // sounds are fetched now and decoded at the first tap
   ensureSet(SETS[save.lastSet] ? save.lastSet : 'west').then(loadDeviceModels)
     .then(() => loadArea(areaOf(G.idx))).then((n) => { if (n && G.mode === 'title') showTitleScene(); });      // the menu backdrop gets its real props once they arrive
   lastNow = performance.now();
@@ -352,7 +362,7 @@ async function boot(hot) {
   // Offline play once the game has its own web address. Refused inside previews, which is fine.
   try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* no offline cache */ }
   // Once installed for offline play, quietly fetch the other campaign's models too, so both work with no signal.
-  setTimeout(() => { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) { for (const k of SET_ORDER) warmSet(k); warmFiles(LEVELS.map((l, i) => `ui/stage-${i}.webp`).concat(SURFACE_FILES)); } } catch (e) { /* not installed */ } }, 9000);
+  setTimeout(() => { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) { for (const k of SET_ORDER) warmSet(k); warmFiles(LEVELS.map((l, i) => `ui/stage-${i}.webp`).concat(SURFACE_FILES)); Audio.files().then(warmFiles); } } catch (e) { /* not installed */ } }, 9000);
   try { window.claude?.hot?.snapshot(() => ({ screen: G.mode === 'title' && UI.open === 'title' ? 'title' : 'stages' })); } catch (e) { /* not in a preview */ }
 
   // Hooks for automated play-tests.
