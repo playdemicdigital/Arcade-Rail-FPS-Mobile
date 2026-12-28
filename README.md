@@ -45,11 +45,19 @@ the title screen, the stage select and the result screen:
 - **Upgrades**, per gun, five levels each: Damage (+20% a level), Reload speed (15% quicker a level) and Magazine size.
 - **Armor**, up to four points, shared by both campaigns. Each point soaks up one hit before a heart is lost, and they
   are refilled at the start of every stage.
+- **Medkits**, $2,500 each. Two can be carried and two used in one mission. The medkit button over the fire button
+  (or H on a keyboard) gives half your health back; a used medkit is gone. They can also be bought with banked cash
+  from the pause sheet during a mission. The price and limit are `SHOP.medkit` in `js/config.js`.
 
 Supply crates hold health or a cash bonus. Prices, upgrade steps and gun numbers are in `WEAPONS` and `SHOP` in
 `js/config.js`; the rules are in `js/shop.js`. Progress is kept in the browser's storage (`rivetgulch.v1`).
 
-Firing leaves a puff of smoke at the muzzle and throws a 3D spent case out of the right-hand side. The Six-Shooter and
+Every shot makes a burst of flame with a white-hot core and a few sparks, throws warm light on the ground, walls and
+enemies near you, and leaves a flare in the lens: a long streak through the flash and a string of faint ghosts on the
+line through the middle of the view (`FX.flare` in `js/fx.js`). The flare is stronger in dark stages, and a fast gun's
+light is held back so it does not strobe. Flash size, light and flare each have a slider on the developer panel's Guns tab.
+
+Firing also leaves a puff of smoke at the muzzle and throws a 3D spent case out of the right-hand side. The Six-Shooter and
 the break-action Scattergun keep their empties until they are reloaded, then drop them all. The pump Shotgun ejects a
 moment after the shot.
 
@@ -62,10 +70,29 @@ yard) switch on a flashlight: a spot light at the gun's muzzle that points where
 It lifts with recoil and dips while the gun is lowered to reload or switch. A stage is marked dark with `torch: 1` in
 its entry in `THEMES` in `js/config.js`.
 
+## The helicopter mission
+
+Skyline, the seventh Harbor City mission, is flown: you ride a helicopter over the rooftops at night and fire down on
+them. It uses the same rail, waves, cover and enemies as the missions on foot, with these differences:
+
+- The theme's `kind` is `heli`. `y = 0` is the level of the roofs the fights happen on; the streets are `drop` metres
+  below, and the player flies `eye` metres above (`THEMES.skyNight` in `js/config.js`; the height is also a developer
+  slider). `genHeli` in `js/world.js` builds the city: a roof ahead of every hover point, cross streets between them,
+  lower blocks and rows of towers either side, and lamps and cars down in the streets.
+- The view looks down on the roofs, drifts and banks, and is framed by the helicopter's open door (`buildCabin`).
+  Your flashlight is the helicopter's searchlight. Your own rotor is the `loop_heli` sound.
+- Enemies stand behind air-conditioning units, solar panels, stairwell huts, water tanks and crates. Drones come up to
+  your height. There are no bomb rovers on the roofs.
+- The rooftop props are Tripo models with `areas: ['roof']`; the roof surfaces `tex/roof1.webp` and `roof2.webp` and
+  the mission picture are from Higgsfield.
+
+A stage added to a campaign later opens for anyone who had already beaten every stage before it (`loadSave` in
+`js/store.js`).
+
 ## Developer panel
 
 The DEV button in the top-right corner opens a panel of sliders and switches, in tabs: Aim, Camera, Light,
-Guns, Enemies, Player and Debug. Changes apply at once and are kept in the browser's storage on that device
+Guns, Enemies, Player, Audio and Debug. Changes apply at once and are kept in the browser's storage on that device
 (`rivetgulch.dev.v1`). "Copy changed values" on the Debug tab gives the changed values as JSON; to make them the
 defaults for everyone, put them in the `def` fields of `SCHEMA` in `js/tune.js`.
 
@@ -134,8 +161,10 @@ tint any of it with a CSS mask.
 
 - `ui/icons.webp` is one sheet of 40 icons, 8 across. `<i class="ic ic-NAME">` shows one in the text colour; the names
   are listed at the top of `css/style.css`.
-- `ui/ring.webp`, `plate-round.webp`, `bar.webp` and `brush.webp` are the button rings, joystick knob, underline and
-  callout stroke. `ui/stick.webp` is the joystick pad and `ui/logo.webp` the title.
+- `ui/bar.webp` and `brush.webp` are the underline and callout stroke, and `ui/logo.webp` the title.
+- The touch controls (aim stick, fire, reload, switch gun, medkit) and the pause button are thin rings with line icons
+  drawn as SVG in `index.html`, over a faint tint so the fight shows through. `--pad` in the stylesheet is how solid
+  they are; "Touch controls: how solid" on the developer panel's Player tab sets it.
 - `ui/gun-SLOT.webp` are side-on silhouettes rendered from the game's own gun models, shown in the ammo panel.
 - `ui/stage-N.webp` are the mission pictures, in the order of `LEVELS`.
 - Health is shown as a percentage with one segment per hit you can take; armor is the blue row under it.

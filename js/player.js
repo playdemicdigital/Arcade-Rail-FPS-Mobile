@@ -24,7 +24,7 @@ export const P = {
   ads: 0,                           // 0 hip, 1 fully zoomed in
   aimK: 0,                          // 0 not aiming, 1 the aim stick is held: closes the crosshair
   beam: new V(0, 0, -1), beamSet: false,      // where the flashlight points; it trails the aim a little
-  yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0,
+  yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0, flyT: 0, bank: 0,
   hover: null, onTarget: false, spinV: 0, fired: 0,
   mags: {},                         // rounds left in each gun that has been put away
   armor: 0, armorMax: 0,            // armor points left, and how many the stage started with
@@ -75,7 +75,7 @@ export function drawGun(name) {
 
 export function resetPlayer() {
   P.hp = TUNE.hearts; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.ads = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
-  P.mags = {}; P.swapT = 0; P.swapTo = null; P.heat = 0; P.vel.set(0, 0, 0); P.aimK = 0; P.beamSet = false;
+  P.mags = {}; P.swapT = 0; P.swapTo = null; P.heat = 0; P.vel.set(0, 0, 0); P.aimK = 0; P.beamSet = false; P.bank = 0; P.medUsed = 0;
   P.armor = P.armorMax = save.armor | 0;
   setWeapon(equipped(setKey()));
   // Muzzle smoke is unlit, so it is toned down to suit a dark stage.
@@ -93,15 +93,20 @@ const turnPitch = () => (W.portrait ? PITCH_P : PITCH_L) * TUNE.viewTurn;
 
 // lookS: how far along the rail to look; pace: 0 standing .. 1 jogging; aiming: the aim stick is held.
 export function updateCamera(dt, lookS, lookY, pace, aiming) {
-  const cam = W.camera;
-  P.speed = damp(P.speed, pace, 5, dt);
+  const cam = W.camera, L = G.layout, fly = !!(L && L.heli), eyeY = (L && L.eyeY) || CFG.eye;
+  P.speed = damp(P.speed, pace, fly ? 2.2 : 5, dt);
   P.bob += dt * P.speed * 9.6;
   _e.copy(cam.position);
-  W.at(G.railS, 0, CFG.eye + Math.sin(P.bob * 2) * 0.045 * P.speed * TUNE.headBob, cam.position);
+  if (fly) {            // a helicopter never hangs quite still: it drifts a little on the spot
+    const t = (P.flyT += dt), k = TUNE.heliSway;
+    W.at(G.railS, (Math.sin(t * 0.53) * 0.34 + Math.sin(t * 1.31) * 0.11) * k, eyeY + (Math.sin(t * 0.71) * 0.2 + Math.sin(t * 1.9) * 0.05) * k, cam.position);
+  } else W.at(G.railS, 0, eyeY + Math.sin(P.bob * 2) * 0.045 * P.speed * TUNE.headBob, cam.position);
   if (dt > 0) { P.vel.copy(cam.position).sub(_e).divideScalar(dt); P.vel.y = 0; if (P.vel.lengthSq() > 144) P.vel.set(0, 0, 0); }      // how fast the player is moving, for smoke
   W.at(lookS, 0, lookY, _a);
   const want = Math.atan2(-(_a.x - cam.position.x), -(_a.z - cam.position.z));
-  P.yaw += angDiff(P.yaw, want) * Math.min(1, dt * 3.2);
+  const turn = angDiff(P.yaw, want) * Math.min(1, dt * (fly ? 1.6 : 3.2));
+  P.yaw += turn;
+  P.bank = fly && dt > 0 ? damp(P.bank, clamp((-turn / dt) * 0.3, -0.07, 0.07) * TUNE.heliSway, 2.5, dt) : 0;      // it leans into its turns
   P.viewYaw = damp(P.viewYaw, -P.ax * turnYaw(), 7, dt);
   P.viewPitch = damp(P.viewPitch, P.ay * turnPitch(), 7, dt);
   P.kick = Math.max(0, P.kick - dt * 7);
@@ -114,11 +119,14 @@ export function updateCamera(dt, lookS, lookY, pace, aiming) {
   P.aimK = aiming ? Math.min(1, P.aimK + dt / Math.max(0.01, TUNE.crossTime)) : Math.max(0, P.aimK - dt / Math.max(0.01, TUNE.crossTime));
 
   const sh = FX.shakeAmt * TUNE.shake;
+  // On foot the view is level and looks up at a flying boss. From the helicopter it looks down on the roofs, nose dipping as it moves off.
+  const buzz = fly ? 0.0011 * TUNE.heliSway : 0;
   cam.rotation.set(
-    -0.035 + Math.atan2(lookY - 1.45, 14) + P.viewPitch + P.kick * 0.012 * TUNE.recoil + (Math.random() - 0.5) * sh * 0.035,      // looks up at a flying boss
-    P.yaw + P.viewYaw + (Math.random() - 0.5) * sh * 0.035,
-    Math.sin(P.bob) * 0.006 * P.speed * TUNE.headBob + (Math.random() - 0.5) * sh * 0.02,
+    (fly ? -TUNE.heliPitch * RAD - P.speed * 0.025 : -0.035 + Math.atan2(lookY - 1.45, 14)) + P.viewPitch + P.kick * 0.012 * TUNE.recoil + (Math.random() - 0.5) * (sh * 0.035 + buzz),
+    P.yaw + P.viewYaw + (Math.random() - 0.5) * (sh * 0.035 + buzz),
+    (fly ? Math.sin(P.flyT * 0.62) * 0.012 * TUNE.heliSway + P.bank : Math.sin(P.bob) * 0.006 * P.speed * TUNE.headBob) + (Math.random() - 0.5) * sh * 0.02,
   );
+  if (fly) W.cabin.position.set(-Math.sin(P.flyT * 0.53) * 0.006 - P.bank * 0.1, -Math.sin(P.flyT * 0.71) * 0.005, 0);        // the door frame lags the drift a touch
   cam.updateMatrixWorld(true);
   G.eye.copy(cam.position);
 }
@@ -349,10 +357,18 @@ function fire(w) {
       if (i === 0) { FX.puff(_a, { color: 0x9a8570, size: 0.35, grow: 2.4, life: 0.35, alpha: 0.6 }); sfx.wall(_a); }
     }
   }
-  FX.puff(_b, { flash: true, color: 0xffd28a, size: w.flash || 0.34, grow: 1.3, life: 0.05 });
+  // The flash: a burst of flame and a white-hot core, a few sparks, light thrown on everything near, and a flare in the lens.
+  // A scattergun's is bigger; a fast gun's light is held back so it does not strobe. Darker stages show more flare.
+  const big = w.flash ? 1.5 : 1, fz = TUNE.muzzleFlash, th = W.theme, dark = clamp((1.6 - (th ? th.hemi[2] : 1.4)) / 0.9, 0, 1);
+  if (fz > 0) {
+    FX.puff(_b, { flash: true, color: 0xffc070, size: (w.flash || 0.34) * fz, grow: 1.35, life: 0.055 });
+    FX.puff(_c.copy(_b).addScaledVector(_d, 0.04), { add: true, color: 0xfff0d2, size: 0.13 * big * fz, grow: 1.6, life: 0.045, alpha: 0.95 });
+    FX.sparks(_b, big > 1 ? 4 : 2, 0xffc878, 5, 0.1);
+  }
   muzzleSmoke(w, _b, _d);
   if (w.shell && w.shell.on === 'fire') ejectShell(w, w.shell.delay);
-  FX.light(_b, 0xffc27a, 55);
+  FX.light(_c.copy(_b).addScaledVector(_d, 0.35), 0xffc27a, 55 * TUNE.muzzleLight * big * (w.delay < 0.1 ? 0.6 : 1));
+  FX.flare(_b, TUNE.lensFlare * (0.5 + 0.5 * dark) * (big > 1 ? 1.3 : 1) * rand(0.8, 1.1));
   FX.shake(0.05 * w.kick * TUNE.recoil);
   sfx.gun(P.weapon);
   G.hooks.shot(hit, crit, killed, w.weight || 1);

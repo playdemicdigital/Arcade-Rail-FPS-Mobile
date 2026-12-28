@@ -20,6 +20,7 @@
   --body: 'Saira Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
   --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --pad: 0.6;             /* how solid the touch controls are */
   --chamfer: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
   color-scheme: dark;
 }
@@ -100,10 +101,9 @@ p { margin: 0; }
 #mult { display: inline-block; margin-top: 3px; padding: 0 6px; font-weight: 700; font-size: 14px; letter-spacing: 0.05em; opacity: 0.55; }
 #mult.hot { opacity: 1; color: var(--ink); background: var(--accent); text-shadow: none; }
 #mult.pop { animation: pop 0.25s ease-out; }
-.iconbtn { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: var(--bone); border-radius: 50%; background: radial-gradient(circle, rgba(8, 10, 14, 0.6) 62%, rgba(8, 10, 14, 0) 66%); }
-.iconbtn::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: url('../ui/ring.webp') center / 100% 100% no-repeat; mask: url('../ui/ring.webp') center / 100% 100% no-repeat; }
-.iconbtn .ic { font-size: 17px; }
-.iconbtn:active { color: var(--accent); }
+.iconbtn { position: relative; width: 40px; height: 40px; display: grid; place-items: center; color: #fff; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.55); background: rgba(8, 10, 14, 0.22); opacity: calc(var(--pad) + 0.2); }
+.iconbtn svg.line { width: 20px; height: 20px; }
+.iconbtn:active { color: var(--accent); border-color: var(--accent); }
 
 #bossBar { position: absolute; left: 50%; top: calc(66px + var(--st)); transform: translateX(-50%); width: min(62vw, 420px); text-align: center; }
 .bosshead { display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--display); font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -141,26 +141,35 @@ p { margin: 0; }
 #weapon.reloading #ammo, #weapon.reloading #ammoMax { animation: blink 0.35s steps(2) infinite; }
 #weapon.reloading #ammoFill { background: var(--gold); }
 
-/* Controls: joystick on the left, fire on the right. body.lefty swaps them. */
-#stick { position: absolute; left: calc(26px + var(--sl)); bottom: calc(26px + var(--sb)); width: 128px; height: 128px; border-radius: 50%;
-  background: url('../ui/stick.webp') center / 100% 100% no-repeat, radial-gradient(circle, rgba(8, 10, 14, 0.1) 40%, rgba(8, 10, 14, 0.45) 68%, rgba(8, 10, 14, 0) 71%); opacity: 0.9; }
-#stick span { position: absolute; left: 0; right: 0; top: -20px; text-align: center; font-weight: 700; font-size: 11px; letter-spacing: 0.24em; opacity: 0.75; }
-#stickKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; background: var(--bone); opacity: 0.92;
-  -webkit-mask: url('../ui/plate-round.webp') center / 100% 100% no-repeat; mask: url('../ui/plate-round.webp') center / 100% 100% no-repeat; }
-#stick.live { opacity: 1; }
-#stick.live #stickKnob { background: var(--accent); }
-.padbtn { position: absolute; display: grid; place-items: center; border-radius: 50%; color: var(--bone); text-shadow: none; background: radial-gradient(circle, rgba(8, 10, 14, 0.5) 60%, rgba(8, 10, 14, 0) 66%); }
-.padbtn::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: url('../ui/ring.webp') center / 100% 100% no-repeat; mask: url('../ui/ring.webp') center / 100% 100% no-repeat; }
-#btnFire { right: calc(26px + var(--sr)); bottom: calc(26px + var(--sb)); width: 112px; height: 112px; }
-#btnFire .ic { font-size: 50px; transform: rotate(45deg); }
-#btnFire.down { color: var(--accent); transform: scale(0.95); }
-#btnReload { right: calc(150px + var(--sr)); bottom: calc(26px + var(--sb)); width: 66px; height: 66px; }
-#btnReload .ic { font-size: 26px; }
-#btnReload.down, #btnReload:active { color: var(--accent); }
-#btnReload.need { color: var(--accent); animation: blink 0.4s steps(2) infinite; }
+/* Controls: joystick on the left, fire on the right. body.lefty swaps them.
+   Thin rings and line icons over a faint tint, so the fight shows through. --pad is how solid they are (developer panel). */
+svg.line { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#stick { position: absolute; left: calc(26px + var(--sl)); bottom: calc(26px + var(--sb)); width: 128px; height: 128px; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle, rgba(8, 10, 14, 0) 52%, rgba(8, 10, 14, 0.2) 100%); opacity: var(--pad); transition: opacity 0.12s; }
+#stick svg.line { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 1.3; }
+#stick svg.line .faint { opacity: 0.3; stroke-dasharray: 2 5; }
+#stickKnob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.14); box-sizing: border-box; }
+#stick.live { opacity: calc(var(--pad) + 0.3); }
+#stick.live #stickKnob { border-color: var(--accent); background: rgba(255, 90, 31, 0.3); }
+.padbtn { position: absolute; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; color: #fff; text-shadow: none; border: 1.5px solid rgba(255, 255, 255, 0.6); background: rgba(8, 10, 14, 0.2); opacity: var(--pad); transition: opacity 0.12s; }
+.padbtn:active, .padbtn.down { opacity: calc(var(--pad) + 0.35); color: var(--accent); border-color: var(--accent); background: rgba(255, 90, 31, 0.14); }
+#btnFire { right: calc(26px + var(--sr)); bottom: calc(26px + var(--sb)); width: 108px; height: 108px; box-shadow: inset 0 0 0 7px rgba(8, 10, 14, 0.0), inset 0 0 0 8px rgba(255, 255, 255, 0.22); }
+#btnFire svg.line { width: 46px; height: 46px; stroke-width: 1.3; }
+#btnFire.down { transform: scale(0.95); }
+#btnReload { right: calc(148px + var(--sr)); bottom: calc(26px + var(--sb)); width: 60px; height: 60px; }
+#btnReload svg.line { width: 26px; height: 26px; }
+#btnReload.need { opacity: 1; color: var(--accent); border-color: var(--accent); animation: blink 0.4s steps(2) infinite; }
+/* medkit: above the fire button, with how many are left */
+#btnMed { right: calc(50px + var(--sr)); bottom: calc(146px + var(--sb)); width: 56px; height: 56px; color: var(--teal); border-color: rgba(57, 197, 176, 0.75); }
+#btnMed svg.line { width: 25px; height: 25px; }
+#btnMed b { position: absolute; right: -3px; top: -3px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; font-size: 12px; line-height: 18px; text-align: center; color: var(--ink); background: var(--teal); font-variant-numeric: tabular-nums; }
+#btnMed.none { color: rgba(255, 255, 255, 0.55); border-color: rgba(255, 255, 255, 0.35); opacity: calc(var(--pad) * 0.6); }
+#btnMed.none b { background: rgba(255, 255, 255, 0.5); }
+#btnMed.used { animation: pop 0.3s ease-out; }
+body.lefty #btnMed { right: auto; left: calc(50px + var(--sl)); }
 body.lefty #stick { left: auto; right: calc(26px + var(--sr)); }
 body.lefty #btnFire { right: auto; left: calc(26px + var(--sl)); }
-body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
+body.lefty #btnReload { right: auto; left: calc(148px + var(--sl)); }
 @keyframes blink { 50% { opacity: 0.35; } }
 @keyframes pop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
 
@@ -169,7 +178,9 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
   #bossBar { top: calc(136px + var(--st)); width: 80vw; }
   #stick { left: calc(18px + var(--sl)); bottom: calc(34px + var(--sb)); }
   #btnFire { right: calc(18px + var(--sr)); bottom: calc(34px + var(--sb)); }
-  #btnReload { right: calc(34px + var(--sr)); bottom: calc(162px + var(--sb)); }
+  #btnReload { right: calc(34px + var(--sr)); bottom: calc(160px + var(--sb)); }
+  #btnMed { right: calc(36px + var(--sr)); bottom: calc(232px + var(--sb)); }
+  body.lefty #btnMed { left: calc(36px + var(--sl)); }
   body.lefty #stick { right: calc(18px + var(--sr)); }
   body.lefty #btnFire { left: calc(18px + var(--sl)); }
   body.lefty #btnReload { left: calc(34px + var(--sl)); }
@@ -180,6 +191,9 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
 @media (max-height: 440px) and (orientation: landscape) {
   .sheet-card { padding: 12px 16px; gap: 8px; }
   .sheet-card h2 { font-size: 21px; }
+  #pause .sheet-card { position: relative; }
+  #pause .medrow { position: absolute; top: 9px; right: 16px; gap: 12px; padding: 3px 4px 3px 10px; font-size: 13px; }       /* beside the title, to save a row */
+  #pause .medrow .btn { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
   .set { min-height: 38px; }
   .sheet-card .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
   .set { font-size: 13px; letter-spacing: 0.04em; gap: 8px; }
@@ -189,10 +203,12 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
 }
 @media (max-height: 360px) and (orientation: landscape) {
   #stick { width: 108px; height: 108px; bottom: calc(14px + var(--sb)); }
-  #btnFire { width: 96px; height: 96px; bottom: calc(14px + var(--sb)); }
-  #btnFire .ic { font-size: 42px; }
-  #btnReload { right: calc(132px + var(--sr)); bottom: calc(14px + var(--sb)); width: 58px; height: 58px; }
+  #btnFire { width: 94px; height: 94px; bottom: calc(14px + var(--sb)); }
+  #btnFire svg.line { width: 40px; height: 40px; }
+  #btnReload { right: calc(132px + var(--sr)); bottom: calc(14px + var(--sb)); width: 54px; height: 54px; }
   body.lefty #btnReload { left: calc(132px + var(--sl)); }
+  #btnMed { right: calc(46px + var(--sr)); bottom: calc(118px + var(--sb)); width: 50px; height: 50px; }
+  body.lefty #btnMed { left: calc(46px + var(--sl)); }
   #weapon { bottom: calc(5px + var(--sb)); height: 26px; }
   #ammo { font-size: 19px; }
   #hint { bottom: calc(40px + var(--sb)); }
@@ -381,17 +397,16 @@ body.sheet-models .devbtn { display: none; }
 }
 
 /* ---------- gun switching ---------- */
-#btnSwap { right: calc(150px + var(--sr)); bottom: calc(104px + var(--sb)); width: 66px; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
-#btnSwap .ic { font-size: 22px; }
+#btnSwap { right: calc(148px + var(--sr)); bottom: calc(98px + var(--sb)); width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+#btnSwap svg.line { width: 22px; height: 22px; }
 #btnSwap span { font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold); max-width: 44px; overflow: hidden; white-space: nowrap; }
-#btnSwap:active { color: var(--accent); }
-body.lefty #btnSwap { right: auto; left: calc(150px + var(--sl)); }
+body.lefty #btnSwap { right: auto; left: calc(148px + var(--sl)); }
 @media (orientation: portrait) {
-  #btnSwap { right: calc(112px + var(--sr)); bottom: calc(162px + var(--sb)); }
-  body.lefty #btnSwap { left: calc(112px + var(--sl)); }
+  #btnSwap { right: calc(106px + var(--sr)); bottom: calc(160px + var(--sb)); }
+  body.lefty #btnSwap { left: calc(106px + var(--sl)); }
 }
 @media (max-height: 360px) and (orientation: landscape) {
-  #btnSwap { right: calc(132px + var(--sr)); bottom: calc(80px + var(--sb)); width: 58px; height: 58px; }
+  #btnSwap { right: calc(132px + var(--sr)); bottom: calc(76px + var(--sb)); width: 54px; height: 54px; }
   body.lefty #btnSwap { left: calc(132px + var(--sl)); }
 }
 
@@ -466,3 +481,17 @@ body.lefty #btnSwap { right: auto; left: calc(150px + var(--sl)); }
   .cashrow .btn { min-height: 28px; }
   .result-card .starlist { font-size: 12px; gap: 4px 12px; }
 }
+
+/* ---------- medkits ---------- */
+.gpic.shield.med { color: var(--teal); }
+.gpic.shield.med svg.line { width: 36px; height: 36px; }
+.medcard .uppips.big i.on { background: var(--teal); }
+.medrow { display: flex; align-items: center; gap: 14px; padding: 6px 10px; background: rgba(57, 197, 176, 0.08); box-shadow: inset 3px 0 0 var(--teal); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 14px; }
+.medrow[hidden] { display: none; }
+.medrow .medlabel { display: inline-flex; align-items: center; gap: 8px; color: var(--teal); }
+.medrow .medlabel svg.line { width: 20px; height: 20px; }
+.medrow .medlabel b { color: var(--bone); font-variant-numeric: tabular-nums; }
+.medrow .medcash { margin-left: auto; opacity: 0.8; }
+.medrow .medcash b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.medrow .btn.cant { opacity: 0.55; }
+#vignette.heal { opacity: 0.85; transition: none; background: radial-gradient(ellipse at center, transparent 50%, rgba(57, 197, 176, 0.6) 100%); }

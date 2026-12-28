@@ -45,13 +45,41 @@ export function initWorld(canvas) {
   W.lamp = new THREE.PointLight(0xffb566, 0, 34, 1.2);       // the lantern you carry in the mine, held out ahead so it does not blow out the gun
   W.lamp.position.set(0.4, 1.0, -2.4);
   W.camera.add(W.lamp);
-  W.flashLight = new THREE.PointLight(0xffc27a, 0, 30, 1.8);   // muzzle flashes and explosions
+  W.flashLight = new THREE.PointLight(0xffc27a, 0, 44, 1.8);   // muzzle flashes and explosions
   // The flashlight on the gun. The player module aims it; it is only switched on for dark stages.
   W.torch = new THREE.SpotLight(0xfff0d8, 0, 46, 0.42, 0.55, 1);      // falls off gently, so it still reaches enemies across a fight
   W.torch.visible = false;
   W.scene.add(W.hemi, W.sun, W.sun.target, W.flashLight, W.torch, W.torch.target);
   W.scene.fog = new THREE.Fog(0x000000, 10, 100);
+  W.cabin = new THREE.Group(); W.cabin.visible = false;      // the helicopter's door frame, around the edge of the view
+  W.camera.add(W.cabin);
+  W.mats.cabin = new THREE.MeshLambertMaterial({ color: 0x2b3038, fog: false });
+  W.mats.cabinRim = new THREE.MeshLambertMaterial({ color: 0x59616d, fog: false });
   resizeWorld();
+}
+
+// The open door you fire from: a dark frame with rounded corners at the edge of the view. It is real geometry hung in front of the
+// camera, so it catches the muzzle flash and slides outwards when the aim zooms in. Rebuilt whenever the screen changes shape.
+function buildCabin() {
+  const c = W.cabin, D = 0.9, hv = D * Math.tan((W.baseFov * PI) / 360), hh = hv * W.camera.aspect;
+  for (const m of c.children.slice()) { c.remove(m); m.geometry.dispose(); }
+  const port = W.camera.aspect < 1;
+  // The opening, as fractions of the half-screen: left, right, bottom, top.
+  const o = port ? [-0.9, 0.93, -0.985, 0.93] : [-0.925, 0.955, -0.9, 0.875];
+  const ring = (grow, mat, z) => {
+    const l = o[0] * hh - grow, r = o[1] * hh + grow, b = o[2] * hv - grow, t = o[3] * hv + grow, rad = Math.min(hh, hv) * 0.2 + grow;
+    const sh = new THREE.Shape();
+    sh.moveTo(-hh * 3, -hv * 3); sh.lineTo(hh * 3, -hv * 3); sh.lineTo(hh * 3, hv * 3); sh.lineTo(-hh * 3, hv * 3); sh.closePath();
+    const h = new THREE.Path();
+    h.moveTo(l + rad, b); h.lineTo(r - rad, b); h.quadraticCurveTo(r, b, r, b + rad); h.lineTo(r, t - rad); h.quadraticCurveTo(r, t, r - rad, t);
+    h.lineTo(l + rad, t); h.quadraticCurveTo(l, t, l, t - rad); h.lineTo(l, b + rad); h.quadraticCurveTo(l, b, l + rad, b);
+    sh.holes.push(h);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), mat);
+    m.position.z = -D + z; m.frustumCulled = false; m.renderOrder = 2;
+    c.add(m);
+  };
+  ring(0, W.mats.cabinRim, -0.004);          // a paler lip round the opening
+  ring(hv * 0.022, W.mats.cabin, 0);
 }
 
 // Is the flashlight on for the stage that is built? Dark stages carry torch: 1 in their theme; the developer panel can force it either way.
@@ -74,6 +102,7 @@ export function resizeWorld() {
   W.camera.fov = W.baseFov;
   W.camera.updateProjectionMatrix();
   W.portrait = aspect < 1;
+  if (W.cabin) buildCabin();
 }
 
 // ---------- the rail ----------
@@ -137,7 +166,7 @@ function rayBox(o, d, b) {
 }
 // Distance to the first wall, prop or patch of ground along a ray.
 W.rayWorld = (o, d) => {
-  let best = d.y < -1e-5 ? -o.y / d.y : Infinity;
+  let best = d.y < -1e-5 ? ((W.groundY || 0) - o.y) / d.y : Infinity;
   const cols = W.colliders;
   for (let i = 0; i < cols.length; i++) { const t = rayBox(o, d, cols[i]); if (t < best) best = t; }
   return best;
@@ -159,11 +188,12 @@ function surfMat(name) {
   return (W.mats[key] = m);
 }
 // The ground of each kind of place: its texture and how many metres one repeat covers.
-const GROUND = { town: ['dirt', 5], mine: ['cavefloor', 4.5], canyon: ['sand', 6], port: ['portground', 7], city: ['asphalt', 6], garage: ['concfloor', 6], metro: ['metrofloor', 2.4] };
+const GROUND = { heli: ['asphalt', 6], town: ['dirt', 5], mine: ['cavefloor', 4.5], canyon: ['sand', 6], port: ['portground', 7], city: ['asphalt', 6], garage: ['concfloor', 6], metro: ['metrofloor', 2.4] };
 const SURFSET = {
   town: ['wood', 'dirt', 'hay', 'canvas'], mine: ['wood', 'cavefloor', 'caverock'], canyon: ['wood', 'sand', 'rock'], port: ['portground', 'metal'],
   city: ['asphalt', 'pavement', 'shutter', 'concrete', 'facade1', 'facade1_lit', 'facade2', 'facade2_lit', 'facade3', 'facade3_lit'],
   garage: ['concfloor', 'concrete'], metro: ['metrofloor', 'tiles', 'concrete'],
+  heli: ['asphalt', 'roof1', 'roof2', 'concrete', 'facade1', 'facade1_lit', 'facade2', 'facade2_lit', 'facade3', 'facade3_lit'],
 };
 const placeOf = (th) => th.style || th.kind;
 // The photo textures a stage with this theme draws with, for loading them before it starts.
@@ -186,6 +216,7 @@ const M = {
   reel: ['p_reel'], pallets: ['p_pallet1', 'p_pallet2'], forklift: ['p_forklift'], racks: ['p_rack1', 'p_rack2'], vend: ['p_vend1', 'p_vend2'],
   cabinet: ['p_cabinet'], wall: ['p_blastwall'], kiosk: ['p_kiosk'], column: ['p_adcolumn'], bin: ['p_bin'], bench: ['p_bench'],
   scaffold: ['p_scaffold'], bags: ['p_sandbags'], train: ['p_train'],
+  ac: ['p_ac1'], cond: ['p_ac2'], solar: ['p_solar'], vents: ['p_vent'], stair: ['p_stair'], tank: ['p_tank'], wtower: ['p_wtower'], mast: ['p_mast'],
 };
 const flip = () => (RV() < 0.5 ? 0 : PI), spin = () => RV() * PI * 2;
 
@@ -267,6 +298,7 @@ function lampPost(x, z, lit, glows) {
 
 // Things robots hide behind. Built facing the player, around (0, 0, 0) of the current frame.
 function coverProp(kind, tall, R, x, z, ry, th) {
+  if (kind === 'heli') return coverRoof(tall, R, x, z, ry);
   if (kind === 'port' || kind === 'city' || kind === 'indoor') return coverModern(kind, tall, R, x, z, ry, th);
   frameAll(x, 0, z, ry);
   if (kind === 'town') {
@@ -753,6 +785,120 @@ function genIndoor(L, R, th, glows) {
   }
 }
 
+
+// ---------- the helicopter mission: the city from the air ----------
+// y = 0 is the level of the roofs the fights happen on. The streets are th.drop metres below, and the player flies th.eye above.
+function coverRoof(tall, R, x, z, ry) {
+  frameAll(x, 0, z, ry);
+  const t = (R() * 3) | 0;
+  if (tall) {
+    if (t === 0) {            // stairwell hut, its door towards the player
+      if (!put(M.stair, 0, 0, -0.1, 0, { box: [2.1, 2.5, 1.5] })) { T('concrete').add('box', 2.1, 2.4, 1.4, 0, 1.2, -0.1, '#9a9ca1', { tex: 2.5 }); B.p.add('box', 2.3, 0.14, 1.6, 0, 2.47, -0.1, '#4a4d52').add('box', 0.8, 1.8, 0.06, 0, 0.9, 0.62, '#5a6068'); }
+    } else if (t === 1) {     // water tank
+      if (!put(M.tank, 0, 0, 0, spin(), { in: [2.1, 2.5, 1.7] })) B.p.add('cyl', 1.5, 1.9, 1.5, 0, 1.45, 0, '#9aa0a6', { seg: 10 }).add('box', 1.6, 0.5, 1.6, 0, 0.25, 0, '#565c64');
+    } else { cases(R, 0, 0, 2.0, 0.8, 1.1); cases(R, 0.05, 0, 1.8, 0.75, 1.0, 0.8); cases(R, -0.1, 0, 1.5, 0.7, 0.95, 1.55); }
+    addCol(x, 1.15, z, 1.0, 1.2, 0.6, ry);
+  } else {
+    if (t === 0) { if (!put(M.ac, 0, 0, 0, flip(), { box: [2.0, 1.12, 1.0] })) B.p.add('box', 2.0, 1.05, 1.0, 0, 0.53, 0, '#8a8f96').add('cyl', 0.7, 0.06, 0.7, -0.5, 1.08, 0, '#3a3f46', { seg: 10 }).add('cyl', 0.7, 0.06, 0.7, 0.5, 1.08, 0, '#3a3f46', { seg: 10 }); }
+    else if (t === 1) {       // a pair of condenser units, fans towards the player
+      const a = put(M.cond, -0.52, 0, 0, 0, { box: [0.98, 1.12, 0.62] }), b = a && put(M.cond, 0.52, 0, 0, 0, { box: [0.98, 1.12, 0.62] });
+      if (!a || !b) B.p.add('box', 0.98, 1.1, 0.6, -0.52, 0.55, 0, '#b3b0a6').add('box', 0.98, 1.1, 0.6, 0.52, 0.55, 0, '#a8a59c');
+    }
+    else if (!put(M.solar, 0, 0, 0, flip(), { box: [2.0, 1.15, 1.0] })) B.p.add('box', 2.0, 0.06, 1.25, 0, 0.62, 0, '#1c2a4a', { rx: 0.7 }).add('box', 0.08, 1.0, 0.08, -0.9, 0.5, -0.3, '#8a8f96').add('box', 0.08, 1.0, 0.08, 0.9, 0.5, -0.3, '#8a8f96');
+    addCol(x, 0.55, z, 1.0, 0.58, 0.5, ry);
+  }
+}
+
+function genHeli(L, R, th, glows) {
+  const drop = th.drop, HALF = 15, stops = L.stops, last = stops[stops.length - 1];
+  const TINT = ['#9aa0aa', '#7d8794', '#a89c8c', '#6c7480', '#b0aaa0', '#8a7f8f'], ROOF = ['roof1', 'roof2'];
+  const bay = (v) => Math.round(v / 3) * 3;         // whole window bays, as in the streets below
+  L.wallHalf = () => HALF;
+  // A block of flats or offices: w metres along the flight, d across, its roof at y = top. Leaves the frame on its roof.
+  const tower = (sc, lat, w, d, top) => {
+    const p = W.at(sc, lat, 0, _a), ry = W.ryAt(sc), h = top + drop;
+    frameAll(p.x, -drop, p.z, ry);
+    const wall = pick(TINT, R), sh = 0.8 + R() * 0.35, kind = 1 + ((RV() * 3) | 0), roof = ROOF[(RV() * 2) | 0];
+    T('facade' + kind).add('box', w, h - 0.5, d, 0, (h - 0.5) / 2, 0, photoOn() ? lighten(wall, 0.72) : wall, { tex: 12, shade: photoOn() ? 0.86 + (sh - 0.8) * 0.5 : sh });
+    T(roof).add('box', w + 0.3, 0.5, d + 0.3, 0, h - 0.25, 0, '#8f8d89', { tex: 6, shade: 0.8 + R() * 0.22 });
+    for (const k of [-1, 1]) {                       // parapet
+      T('concrete').add('box', w + 0.3, 0.55, 0.3, 0, h + 0.27, (k * d) / 2, '#9a9ca1', { tex: 3 });
+      T('concrete').add('box', 0.3, 0.55, d - 0.3, (k * w) / 2, h + 0.27, 0, '#9a9ca1', { tex: 3 });
+    }
+    addCol(p.x, top - h / 2, p.z, w / 2, h / 2, d / 2, ry);
+    frameAll(p.x, top, p.z, ry);
+  };
+  // Plant and tanks on the roof in the current frame. ok(x, z): may something stand here?
+  const clutter = (w, d, n, ok) => {
+    for (let i = 0; i < n; i++) {
+      const x = (R() - 0.5) * (w - 4), z = (R() - 0.5) * (d - 4), t = R(), big = R();
+      if (ok && !ok(x, z)) continue;
+      if (t < 0.28) { if (!put(M.ac, x, 0, z, flip() + (R() < 0.5 ? H : 0), { l: 2.4, var: 0.12 })) B.p.add('box', 2.2, 1.0, 1.1, x, 0.5, z, '#8a8f96'); }
+      else if (t < 0.46) { if (!put(M.vents, x, 0, z, spin(), { in: [1.7, 1.5, 1.7], var: 0.1 })) B.p.add('cyl', 0.6, 0.9, 0.6, x, 0.45, z, '#9aa0a6', { seg: 8 }); }
+      else if (t < 0.6) { for (let k = 0; k < 2; k++) if (!put(M.solar, x, 0, z + k * 1.7, 0, { l: 2.6 })) B.p.add('box', 2.4, 0.06, 1.3, x, 0.6, z + k * 1.7, '#1c2a4a', { rx: 0.6 }); }
+      else if (t < 0.76) { if (!put(M.stair, x, 0, z, flip() + (R() < 0.5 ? H : 0), { h: 2.6 })) T('concrete').add('box', 2.4, 2.5, 2.0, x, 1.25, z, '#9a9ca1', { tex: 2.5 }); }
+      else if (t < 0.9) { if (!put(M.wtower, x, 0, z, spin(), { h: 5.5 + big * 2.5 })) B.w.add('cyl', 2.4, 2.6, 2.4, x, 4.3, z, '#8a7a66', { seg: 10 }).add('cone', 2.7, 0.9, 2.7, x, 6.0, z, '#5a5048', { seg: 10 }); }
+      else {
+        const mh = 7 + big * 4;
+        if (!put(M.mast, x, 0, z, spin(), { h: mh })) B.p.add('box', 0.25, mh, 0.25, x, mh / 2, z, '#8a8f96');
+        _b.set(x, mh + 0.1, z).applyMatrix4(FR); glows.push(_b.x, _b.y, _b.z, 1, 0.16, 0.12);
+      }
+    }
+  };
+
+  // The roofs you fight over. One before the first fight, one ahead of every hover point; narrow streets cross between them.
+  const segs = [[-26, stops[0].s - 1.5]];
+  stops.forEach((st) => segs.push([st.s + 5, st === last ? st.s + 54 : st.s + 29.5]));
+  segs.forEach(([s0, s1], i) => {
+    const len = s1 - s0, sc = (s0 + s1) / 2;
+    tower(sc, 0, len, HALF * 2, 0);
+    const st = stops[i - 1];
+    // Plant only along the two long edges, clear of where enemies stand and perch.
+    clutter(len, HALF * 2, 5 + ((R() * 3) | 0), (x, z) => Math.abs(z) > 12.4 || (i === 0 && Math.abs(z) > 6) || (st === last && x > 8));
+    if (i === 0) {            // the pad you lifted off from
+      const px = len / 2 - 9;
+      for (const k of [-1, 1]) B.g.add('box', 7, 0.02, 0.22, px, 0.02, k * 3.5, '#d8b84a', { shade: 0.55 }).add('box', 0.22, 0.02, 7, px + k * 3.5, 0.02, 0, '#d8b84a', { shade: 0.55 });
+      B.g.add('box', 0.3, 0.02, 3.2, px - 1.1, 0.02, 0, '#e8e6dc', { shade: 0.5 }).add('box', 0.3, 0.02, 3.2, px + 1.1, 0.02, 0, '#e8e6dc', { shade: 0.5 }).add('box', 2.2, 0.02, 0.3, px, 0.02, 0, '#e8e6dc', { shade: 0.5 });
+    }
+  });
+  // Beyond the last roof, more of the city straight ahead.
+  for (let k = 0; k < 2; k++) for (const lat of [-34, 0, 34]) {
+    const w = bay(24 + R() * 9), d = bay(27 + R() * 5), top = k ? 4 + R() * 22 : -6 + R() * 9;
+    tower(last.s + 54 + 9 + 16 + k * 44, lat + (R() - 0.5) * 4, w, d, top);
+    clutter(w, d, 3, null);
+  }
+  // Either side: a street running with the flight, a row of lower blocks, then two rows of towers that stand over you.
+  for (const side of [-1, 1]) {
+    let s = -44;
+    while (s < L.end + 130) {
+      const w = bay(13 + R() * 12), d = bay(16 + R() * 9), top = -10 + R() * 13;
+      tower(s + w / 2, side * (HALF + 9 + d / 2), w, d, top);
+      clutter(w, d, 2 + ((R() * 3) | 0), null);
+      s += w + (R() < 0.2 ? 7 : 0.4);
+    }
+    s = -64;
+    while (s < L.end + 170) {
+      const w = bay(16 + R() * 14), d = bay(18 + R() * 12), top = 5 + R() * R() * 44;
+      tower(s + w / 2, side * (HALF + 9 + 26 + 9 + d / 2 + R() * 4), w, d, top);
+      if (top < 16) clutter(w, d, 2, null);
+      s += w + (R() < 0.3 ? 8 : 0.5);
+    }
+    s = -90;
+    while (s < L.end + 210) {
+      const w = bay(22 + R() * 20), d = bay(24 + R() * 14), top = 16 + R() * 70;
+      tower(s + w / 2, side * (HALF + 9 + 26 + 9 + 32 + 12 + d / 2 + R() * 12), w, d, top);
+      s += w + 3 + R() * 16;
+    }
+    // Down in the street: lamps and parked cars.
+    for (let s2 = -30, k = 0; s2 < L.end + 120; s2 += 14, k++) { const q = W.at(s2, side * (HALF + (k % 2 ? 1.6 : 7.4)), 6.2 - drop, _b); glows.push(q.x, q.y, q.z, 1, 0.78, 0.45); }
+    for (let s2 = -20; s2 < L.end + 100; s2 += 11 + R() * 15) {
+      const near = R() < 0.5, p = W.at(s2, side * (HALF + (near ? 2.3 : 6.7)), 0, _a);
+      frameAll(p.x, -drop, p.z, W.ryAt(s2) + (near ? 0 : PI));
+      carParts(R, pick(CARS, R));
+    }
+  }
+}
+
 // ---------- sky ----------
 function buildSky(th, g) {
   const geo = new THREE.SphereGeometry(700, 20, 12);
@@ -840,9 +986,12 @@ export function buildLevel(def) {
   const n = def.stops.length;
   const lastS = CFG.firstStop + (n - 1) * CFG.stopGap;
   buildRail(def.turns, lastS + 4);
-  const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind });
+  const heli = th.kind === 'heli';
+  // eyeY: how high the player's eyes are. On foot that is head height; in the helicopter mission it is the flying height over the roofs.
+  const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind, heli, eyeY: heli ? TUNE.heliAlt : CFG.eye });
+  W.groundY = heli ? -th.drop : 0;
   B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch(), x: {} };
-  const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor';
+  const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor' || heli;
   INST = modern && TUNE.propModels ? {} : null; RV = rng(def.seed * 131 + 7); GHOST = 0; W.propStats = null;
   if (!INST) releaseScene(new Set());
   W.mats.bldg.emissiveIntensity = th.stars ? 1 : 0.55;
@@ -854,15 +1003,16 @@ export function buildLevel(def) {
   if (th.sun) { W.sun.visible = true; W.sun.color.set(th.sun[0]); W.sun.intensity = th.sun[1]; W.sun.position.fromArray(th.sun[2]).multiplyScalar(100); } else W.sun.visible = false;
   if (th.lamp) { W.lamp.color.set(th.lamp[0]); W.lamp.intensity = th.lamp[1]; W.lamp.distance = th.lamp[2]; } else W.lamp.intensity = 0;
   W.theme = th; setTorch();
+  W.cabin.visible = heli && TUNE.heliFrame;
   W.scene.fog.color.set(th.fog[0]); W.scene.fog.near = th.fog[1]; W.scene.fog.far = th.fog[2];
   W.renderer.setClearColor(th.fog[0]);
 
   // Fight layouts: where robots hide, perch and where the supplies sit.
-  const K = { town: [5.4, 7.25, 3.15], mine: [6.4, 8.3, 2.3], canyon: [7.2, 8.6, 3.3], port: [7.0, 8.9, 3.2], city: [4.9, 8.75, 3.2], indoor: [6.2, 8.6, 2.2] }[th.kind];
+  const K = { town: [5.4, 7.25, 3.15], mine: [6.4, 8.3, 2.3], canyon: [7.2, 8.6, 3.3], port: [7.0, 8.9, 3.2], city: [4.9, 8.75, 3.2], indoor: [6.2, 8.6, 2.2], heli: [7.5, 10.4, 3.2] }[th.kind];
   const maxLat = K[0], perchLat = K[1], perchH = K[2];
   def.stops.forEach((sd, i) => {
     const s = CFG.firstStop + i * CFG.stopGap;
-    const st = { s, def: sd, cover: [], perch: [], items: [], cans: [], eye: W.at(s, 0, CFG.eye) };
+    const st = { s, def: sd, cover: [], perch: [], items: [], cans: [], eye: W.at(s, 0, L.eyeY) };
     L.stops.push(st);
   });
   if (th.kind === 'mine') genMine(L, R, th, glows);       // sets the chamber widths first
@@ -910,7 +1060,7 @@ export function buildLevel(def) {
     // Tin cans on the walk in.
     const m = /c(\d)/.exec(sd.pre || '');
     if (m) {
-      const from = i === 0 ? 5 : st.s - CFG.stopGap + 21, to = st.s - 1.5;
+      const from = i === 0 ? (heli ? 1 : 5) : st.s - CFG.stopGap + 21, to = st.s - (heli ? 3 : 1.5);       // from the air, only on the roof behind the street you hover over
       let left = +m[1], guard = 0;
       while (left > 0 && guard++ < 20) {
         const side = R() < 0.5 ? -1 : 1, s0 = from + R() * (to - from), lat = side * (3.3 + R() * (Math.min(maxLat, 5.6) - 3.3));
@@ -936,6 +1086,7 @@ export function buildLevel(def) {
   else if (th.kind === 'canyon') genCanyon(L, R, th, glows);
   else if (th.kind === 'port') genPort(L, R, th, glows);
   else if (th.kind === 'city') genCity(L, R, th, glows);
+  else if (heli) genHeli(L, R, th, glows);
 
   // Every hiding place must be in plain view from where the player stands, or a robot there could shoot
   // without ever being shot. Drop the ones another prop hides, and top up with spots in the open.
@@ -964,7 +1115,7 @@ export function buildLevel(def) {
   W.mats.ground.map = surface(gt[0]);
   const ground = new THREE.Mesh(gg, W.mats.ground);
   W.mats.ground.color.set(th.ground);
-  ground.rotation.x = -H; ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+  ground.rotation.x = -H; ground.position.set((minX + maxX) / 2, W.groundY, (minZ + maxZ) / 2);
   g.add(ground);
 
   if (!B.w.empty) g.add(B.w.mesh(W.mats.wood));
@@ -988,6 +1139,6 @@ export function buildLevel(def) {
 }
 
 export function renderWorld() {
-  if (W.sky) W.sky.position.copy(W.camera.position).setY(0);
+  if (W.sky) W.sky.position.copy(W.camera.position).setY(W.groundY || 0);
   W.renderer.render(W.scene, W.camera);
 }

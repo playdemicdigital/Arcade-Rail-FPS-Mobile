@@ -10,6 +10,7 @@ const fresh = () => ({
   cash: 0,                                       // money to spend in the Armory, paid when a stage is cleared
   guns: {},                                      // per gun: { own, dmg, rel, mag } — bought, and its three upgrade levels
   armor: 0,                                      // armor points bought
+  medkits: 0,                                    // medkits carried: bought in the Armory, used up in a stage
   equip: { west: 'revolver', modern: 'pistol' }, // the gun each campaign starts a stage with
   settings: { sens: 1, assist: 1, sound: true, music: true, lefty: false, aimMode: 'pos' },   // aimMode: 'pos' stick position = aim position, 'glide' hold the stick to keep the aim moving
 });
@@ -37,6 +38,13 @@ export function loadSave() {
     }
     if (d.equip && typeof d.equip === 'object') for (const k of Object.keys(save.equip)) if (typeof d.equip[k] === 'string' && WEAPONS[d.equip[k]]) save.equip[k] = d.equip[k];
     if (d.settings) Object.assign(save.settings, d.settings);
+    if (Number.isFinite(d.medkits)) save.medkits = Math.max(0, Math.min(SHOP.medkit.max, d.medkits | 0));
+    // A campaign that has gained a stage since this save was made: every stage beaten in a row from the first opens the one after it.
+    for (const k of Object.keys(save.unl)) {
+      const mine = LEVELS.map((l, i) => i).filter((i) => (LEVELS[i].set || 'west') === k);
+      let n = 0; while (n < mine.length && save.best[mine[n]].stars > 0) n++;
+      save.unl[k] = Math.max(save.unl[k], Math.min(mine.length, n + 1));
+    }
   } catch (e) { /* start fresh */ }
 }
 

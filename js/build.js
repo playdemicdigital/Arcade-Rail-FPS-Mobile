@@ -187,18 +187,38 @@ export function makeTextures() {
       g.fillStyle = gr; g.fillRect(0, 0, w, w);
     }
   });
-  TEX.flash = canvasTex(64, 64, (g, w) => {
-    g.translate(32, 32);
-    for (let i = 0; i < 7; i++) {
-      g.rotate((Math.PI * 2) / 7 + r01() * 0.3);
-      const len = 16 + r01() * 15;
+  // A burst of flame: long and short tongues round a small hot core.
+  TEX.flash = canvasTex(128, 128, (g) => {
+    g.translate(64, 64);
+    for (let i = 0; i < 9; i++) {
+      g.rotate((Math.PI * 2) / 9 + r01() * 0.35);
+      const len = (i % 2 ? 26 : 44) + r01() * 18, wide = i % 2 ? 6 : 9;
       const gr = g.createLinearGradient(0, 0, len, 0);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.moveTo(0, -5); g.lineTo(len, 0); g.lineTo(0, 5); g.fill();
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(0, -wide); g.quadraticCurveTo(len * 0.5, -wide * 0.35, len, 0); g.quadraticCurveTo(len * 0.5, wide * 0.35, 0, wide); g.fill();
     }
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 14);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(-32, -32, 64, 64);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 22);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(-64, -64, 128, 128);
+  });
+  // Lens flare pieces: a long thin streak, a ring of light and a six-sided ghost, the shape of a camera's iris.
+  TEX.streak = canvasTex(256, 32, (g, w, h) => {
+    const gx = g.createLinearGradient(0, 0, w, 0);
+    gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gx.addColorStop(0.5, 'rgba(255,255,255,1)'); gx.addColorStop(0.65, 'rgba(255,255,255,0.35)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gx; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-in';
+    const gy = g.createLinearGradient(0, 0, 0, h);
+    gy.addColorStop(0, 'rgba(255,255,255,0)'); gy.addColorStop(0.5, 'rgba(255,255,255,1)'); gy.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gy; g.fillRect(0, 0, w, h);
+  });
+  TEX.halo = canvasTex(128, 128, radial([[0, 'rgba(255,255,255,0)'], [0.6, 'rgba(255,255,255,0)'], [0.8, 'rgba(255,255,255,0.55)'], [0.9, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]));
+  TEX.ghost = canvasTex(64, 64, (g) => {
+    g.translate(32, 32); g.beginPath();
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.26; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 25, Math.sin(a) * 25); }
+    g.closePath();
+    const gr = g.createRadialGradient(0, 0, 3, 0, 0, 27);
+    gr.addColorStop(0, 'rgba(255,255,255,0.3)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0.9)');
+    g.fillStyle = gr; g.shadowColor = '#ffffff'; g.shadowBlur = 5; g.fill();
   });
 
   // Office-block facade: 8 windows by 8 floors a tile, with a matching glow map for the windows that are lit.
@@ -273,12 +293,13 @@ export function loadSignBoard() {
 //   then how much of a repeat one unit of UV covers (the lit-window maps hold two by two repeats)
 export const SURFACES = {
   dirt: ['r'], sand: ['r'], cavefloor: ['r'], asphalt: ['r'], portground: ['r'], concfloor: ['r'], metrofloor: ['m'], pavement: ['m'],
+  roof1: ['r'], roof2: ['r'],
   wood: ['m'], rock: ['r'], caverock: ['r'], concrete: ['r'], tiles: ['m'], shutter: ['m'], metal: ['r'], hay: ['r'], canvas: ['r'],
   facade1: ['m'], facade2: ['m'], facade3: ['m'], facade1_lit: ['r', 0.5], facade2_lit: ['r', 0.5], facade3_lit: ['r', 0.5],
   // skies: mirrored round the horizon, not repeated upward; their stand-in is see-through, which leaves the painted sky showing
   sky_sunset: ['k'], sky_dusk: ['k'], sky_night: ['k'], sky_dawn: ['k'], sky_city: ['k'],
 };
-const GROUNDS = { dirt: 1, sand: 1, cavefloor: 1, asphalt: 1, portground: 1, concfloor: 1, metrofloor: 1 };
+const GROUNDS = { dirt: 1, sand: 1, cavefloor: 1, asphalt: 1, portground: 1, concfloor: 1, metrofloor: 1, roof1: 1, roof2: 1 };
 const SURF = {};
 let photo = true;
 

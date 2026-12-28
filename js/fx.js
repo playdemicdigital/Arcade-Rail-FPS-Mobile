@@ -42,6 +42,41 @@ FX.init = () => {
     tracers.push({ m, life: 0, max: 0.08 });
   }
   initShells();
+  initFlare();
+};
+
+// ---------- lens flare ----------
+// A muzzle flash seen through a lens: a glow, spikes and a long streak at the flash itself, and a string of faint ghosts on the line
+// from the flash through the middle of the view. The pieces hang in front of the camera and are drawn over everything else.
+//   texture, place on that line (0 the flash, 1 the middle, 2 the far side), size as a share of the view's height, colour, strength
+const FLARE = [
+  ['glow', 0, 1.25, 0xff9a48, 0.62], ['glow', 0, 0.36, 0xfff0d0, 0.9], ['flash', 0, 0.62, 0xffd9a0, 0.5],
+  ['streak', 0, [3.2, 0.075], 0xffc890, 1], ['streak', 0, [5.2, 0.022], 0x9fc0ff, 0.75],
+  ['halo', 0.28, 0.38, 0xff9a5a, 0.26], ['ghost', 0.55, 0.09, 0x7ad0ff, 0.34], ['glow', 0.82, 0.05, 0xffffff, 0.35],
+  ['ghost', 1.3, 0.15, 0xb48aff, 0.22], ['halo', 1.75, 0.52, 0x6ac0a0, 0.11], ['ghost', 2.1, 0.075, 0xffc070, 0.26],
+];
+const flare = { sprites: [], life: 0, max: 0.1, k: 0 };
+function initFlare() {
+  for (const d of FLARE) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX[d[0]], color: d[3], blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 }));
+    sp.visible = false; sp.renderOrder = 60; sp.frustumCulled = false;
+    W.camera.add(sp); flare.sprites.push(sp);
+  }
+}
+// pos: where the flash is, in the world. k: how strong, 1 is a pistol in the dark.
+FX.flare = (pos, k) => {
+  if (!(k > 0.01)) return;
+  _v.copy(pos).project(W.camera);
+  if (_v.z > 1 || Math.abs(_v.x) > 1.5 || Math.abs(_v.y) > 1.5) return;
+  const tv = Math.tan((W.camera.fov * Math.PI) / 360), th = tv * W.camera.aspect, hgt = 2 * tv, nx = _v.x, ny = _v.y, tilt = rand(-0.04, 0.04);
+  flare.life = flare.max = 0.12; flare.k = Math.min(1.8, k);
+  FLARE.forEach((d, i) => {
+    const sp = flare.sprites[i], f = 1 - d[1], jig = rand(0.85, 1.15);
+    sp.position.set(nx * f * th, ny * f * tv, -1);
+    if (Array.isArray(d[2])) { sp.scale.set(d[2][0] * hgt * jig, d[2][1] * hgt, 1); sp.material.rotation = tilt; }
+    else { sp.scale.setScalar(d[2] * hgt * jig); sp.material.rotation = d[0] === 'flash' ? rand(6.28) : 0; }
+    sp.material.opacity = Math.min(1, d[4] * flare.k); sp.visible = true;
+  });
 };
 
 // Spent cases. Real 3D cylinders, kept in the camera's own space so they stay with the gun as you walk.
@@ -94,6 +129,7 @@ FX.reset = () => {
   _m.makeScale(0, 0, 0);
   for (const S of Object.values(shells)) { for (let i = 0; i < HN; i++) { S.data[i].life = 0; S.mesh.setMatrixAt(i, _m); } S.mesh.instanceMatrix.needsUpdate = true; }
   W.flashLight.intensity = 0;
+  flare.life = 0; for (const sp of flare.sprites) sp.visible = false;
 };
 
 FX.sparks = (pos, n, color, speed, up) => {
@@ -177,6 +213,11 @@ FX.update = (dt) => {
   FX.shakeAmt = Math.max(0, FX.shakeAmt - dt * 3.2);
   W.flashLight.intensity *= Math.exp(-dt * 16);
   if (W.flashLight.intensity < 0.5) W.flashLight.intensity = 0;
+  if (flare.life > 0) {
+    flare.life -= dt;
+    const f = Math.max(0, flare.life / flare.max), a = f * f * flare.k;
+    FLARE.forEach((d, i) => { const sp = flare.sprites[i]; sp.material.opacity = Math.min(1, d[4] * a); if (flare.life <= 0) sp.visible = false; });
+  }
 
   let any = false;
   for (let i = 0; i < DN; i++) {

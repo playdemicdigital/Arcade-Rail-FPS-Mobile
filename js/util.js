@@ -29,3 +29,6 @@ export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
 // A file's full address. Browsers disagree on what a relative address inside a CSS variable is relative to, so those are always given whole.
 export const asset = (path) => new URL(path, document.baseURI).href;
+
+// Line icons drawn in code. Used where a screen is built from text; the touch controls carry their own copies in index.html.
+export const ICON = { med: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.8" width="17" height="13" rx="2.6"/><path d="M9 6.800V5.300a1.6 1.6 0 0 1 1.6-1.600h2.800A1.6 1.6 0 0 1 15 5.300v1.5"/><path d="M12 10.300v6M9 13.300h6"/></svg>' };

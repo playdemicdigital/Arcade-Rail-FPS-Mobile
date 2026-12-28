@@ -112,8 +112,11 @@ const INIT = {
     e.hide = e.out = e.pos.clone(); e.k = 0; e.hittable = false;
   },
   drone(e, stop, opt) {
-    e.dd = rand(7, 13.5); e.lat = rand(-1, 1) * Math.min(5.5, e.dd * 0.42); e.h = rand(2.3, Math.min(4.6, 1.6 + e.dd * 0.33)); e.ph = rand(6.28);
-    e.pos.copy(W.at(G.railS + 34, (e.lat > 0 ? 1 : -1) * rand(8, 14), rand(7, 11), _a));
+    // From the helicopter they come up to meet you: a little below your own height, where the view looks.
+    const lift = ((G.layout && G.layout.eyeY) || CFG.eye) - CFG.eye;
+    e.dd = rand(7, 13.5) + (lift ? 3 : 0); e.lat = rand(-1, 1) * Math.min(5.5, e.dd * 0.42); e.h = rand(2.3, Math.min(4.6, 1.6 + e.dd * 0.33)) + lift * 0.27; e.ph = rand(6.28);
+    e.pos.copy(W.at(G.railS + 34, (e.lat > 0 ? 1 : -1) * rand(8, 14), rand(7, 11) + lift, _a));
+    if (lift) e.sh.visible = false;          // too high over the roofs to throw a shadow on them
     e.wait = rand(0.5, 1.1); e.follow = !!opt.follow;
   },
   roller(e, stop) {
@@ -347,6 +350,7 @@ function machines() {
     const near = 1 / (1 + e.pos.distanceTo(G.eye) / (e.def.boss ? 34 : 13));
     _mach[key] = Math.min(1, Math.max(_mach[key] || 0, near) + (_mach[key] ? 0.08 : 0));
   }
+  if (G.layout && G.layout.heli) _mach.loop_heli = Math.max(_mach.loop_heli || 0, 0.46);       // your own rotor
   Audio.machines(_mach);
 }
 

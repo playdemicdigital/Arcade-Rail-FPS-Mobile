@@ -5,7 +5,7 @@ import { TUNE, saveTune } from './tune.js';
 import { save, writeSave, glbPut, glbDel } from './store.js';
 import { Audio, sfx } from './audio.js';
 import { customInfo, setCustom, clearCustom, restoreShipped, loadSet } from './models.js';
-import { money, asset } from './util.js';
+import { money, asset, ICON } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 export const UI = { on: {}, open: 'title', sheet: null, set: null };
@@ -34,10 +34,19 @@ UI.sheetOpen = (name, mode) => {
     const playing = mode === 'pause';
     $('pauseTitle').textContent = playing ? 'Paused' : 'Settings';
     $('pauseButtons').hidden = !playing; $('btnSettingsClose').hidden = playing;
+    $('pauseMed').hidden = !playing; if (playing) syncPauseMed();
     syncSettings();
   }
   if (name === 'models') renderModels();
 };
+// The medkit line on the pause sheet: how many are carried, and a button to buy one with banked cash.
+function syncPauseMed() {
+  const mk = save.medkits | 0, max = SHOP.medkit.max, cost = Shop.medkitCost(), b = $('btnBuyMed');
+  $('pauseMedN').textContent = `${mk}/${max}`;
+  $('pauseCash').textContent = money(save.cash);
+  b.disabled = cost == null; b.classList.toggle('cant', cost != null && save.cash < cost);
+  b.textContent = cost == null ? 'Full' : 'Buy · ' + money(cost);
+}
 UI.sheetClose = () => { for (const id of ['pause', 'models']) $(id).classList.remove('show'); UI.sheet = null; document.body.classList.remove('sheet-models'); };
 
 // ---------- stage posters ----------
@@ -123,11 +132,18 @@ function renderArmory() {
     <div class="uppips big" aria-label="${save.armor} of ${max}">${pips(save.armor, max)}</div>
     ${cost == null ? '<button class="btn gact" disabled>Fully armored</button>' : `<button class="btn gact buy${save.cash < cost ? ' cant' : ''}" data-act="armor">Add a point · ${money(cost)}</button>`}
   </article>`;
-  $('armoryList').innerHTML = Shop.gunsOf(set).map((id) => gunCard(id, set)).join('') + armor;
+  const mk = save.medkits | 0, mmax = SHOP.medkit.max, mcost = Shop.medkitCost();
+  const med = `<article class="gcard armorcard medcard">
+    <div class="ghead"><div class="gpic shield med">${ICON.med}</div><div class="gname"><h3>Medkits</h3><p>Carrying ${mk} of ${mmax} · both campaigns</p></div></div>
+    <p class="gnote">Tap the medkit button in a mission to get ${Math.round((TUNE.medHeal / TUNE.hearts) * 100)} health back. You carry ${mmax} at most and can use ${mmax} in one mission. A used medkit is gone.</p>
+    <div class="uppips big" aria-label="${mk} of ${mmax}">${pips(mk, mmax)}</div>
+    ${mcost == null ? '<button class="btn gact" disabled>Carrying the most you can</button>' : `<button class="btn gact buy${save.cash < mcost ? ' cant' : ''}" data-act="medkit">Buy a medkit · ${money(mcost)}</button>`}
+  </article>`;
+  $('armoryList').innerHTML = Shop.gunsOf(set).map((id) => gunCard(id, set)).join('') + armor + med;
 }
 function armoryAction(btn) {
   const card = btn.closest('.gcard'), id = card && card.dataset.gun, act = btn.dataset.act;
-  const no = act === 'buy' ? Shop.buyGun(id) : act === 'up' ? Shop.buyUp(id, btn.dataset.k) : act === 'armor' ? Shop.buyArmor() : act === 'equip' ? Shop.equip(id) : 'x';
+  const no = act === 'buy' ? Shop.buyGun(id) : act === 'up' ? Shop.buyUp(id, btn.dataset.k) : act === 'armor' ? Shop.buyArmor() : act === 'medkit' ? Shop.buyMedkit() : act === 'equip' ? Shop.equip(id) : 'x';
   if (no) { sfx.deny(); toast(no); return; }
   if (act === 'equip') sfx.ui(); else sfx.buy();
   if (act === 'buy') toast(`${WEAPONS[id].label} bought and equipped. Use the swap button in a mission to change guns.`, 3.5);
@@ -235,6 +251,7 @@ export function initUI() {
   click('btnPauseModels', () => UI.sheetOpen('models'));
   click('btnModelsClose', () => { if (UI.on.isPaused()) UI.sheetOpen('pause', 'pause'); else UI.sheetClose(); });
   click('btnPause', () => UI.on.pause());
+  $('btnBuyMed').addEventListener('click', () => { Audio.unlock(); const no = Shop.buyMedkit(); if (no) { sfx.deny(); toast(no); } else sfx.buy(); syncPauseMed(); });
 
   $('posterRow').addEventListener('click', (e) => {
     const b = e.target.closest('.wanted');

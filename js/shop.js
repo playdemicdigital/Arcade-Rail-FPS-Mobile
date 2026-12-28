@@ -34,6 +34,9 @@ export function statText(id, k, lv) {
 export const gunPrice = (id) => price(WEAPONS[id].price);
 export const upCost = (id, k) => { const lv = levelOf(id, k); return lv >= SHOP.levels ? null : price(UP[k].cost[lv]); };
 export const armorCost = () => (save.armor >= SHOP.armor.max ? null : price(SHOP.armor.cost[save.armor]));
+export const medkitCost = () => ((save.medkits | 0) >= SHOP.medkit.max ? null : price(SHOP.medkit.cost));
+// Medkits that can still be used in the stage being played: no more than are carried, and no more than the limit for one stage.
+export const medkitsLeft = (used) => Math.max(0, Math.min(save.medkits | 0, SHOP.medkit.max - (used | 0)));
 
 // ---------- buying. Each returns '' when it went through, or the reason it did not. ----------
 function pay(cost) {
@@ -62,6 +65,16 @@ export function buyArmor() {
   save.armor++;
   writeSave(); return '';
 }
+export function buyMedkit() {
+  const cost = medkitCost();
+  if (cost == null) return `You can carry ${SHOP.medkit.max} medkits at most.`;
+  const no = pay(cost);
+  if (no) return no;
+  save.medkits = (save.medkits | 0) + 1;
+  writeSave(); return '';
+}
+// One medkit is used up in a stage.
+export function spendMedkit() { save.medkits = Math.max(0, (save.medkits | 0) - 1); writeSave(); }
 export function equip(id) {
   if (!owns(id)) return 'Buy the gun first.';
   save.equip[setOfGun(id)] = id;
@@ -69,4 +82,4 @@ export function equip(id) {
 }
 export function earn(amount) { save.cash = Math.max(0, Math.round(save.cash + amount)); writeSave(); }
 // Developer: wipe purchases and cash.
-export function resetShop() { save.cash = 0; save.guns = {}; save.armor = 0; save.equip = { west: 'revolver', modern: 'pistol' }; writeSave(); }
+export function resetShop() { save.cash = 0; save.guns = {}; save.armor = 0; save.medkits = 0; save.equip = { west: 'revolver', modern: 'pistol' }; writeSave(); }

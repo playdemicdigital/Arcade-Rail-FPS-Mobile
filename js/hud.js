@@ -5,6 +5,7 @@ import { TUNE } from './tune.js';
 import { G } from './ctx.js';
 import { P, toScreen, magOf, reloadSpan, nextGun } from './player.js';
 import { E } from './entities.js';
+import { medkitsLeft } from './shop.js';
 import { FX } from './fx.js';
 import { W } from './world.js';
 import { money, clamp, smooth, asset } from './util.js';
@@ -13,7 +14,7 @@ import * as THREE from '../vendor/three.module.min.js';
 const $ = (id) => document.getElementById(id);
 let cv, g, dpr = 1, vw = 0, vh = 0;
 const el = {};
-const last = { hp: -1, hearts: -1, armor: -1, armorMax: -1, score: -1, mult: -1, ammo: -1, mag: -1, weapon: '', next: '', reloading: null, stop: -2, boss: -1, pct: -1, obj: '' };
+const last = { hp: -1, hearts: -1, armor: -1, armorMax: -1, score: -1, mult: -1, ammo: -1, mag: -1, weapon: '', next: '', reloading: null, stop: -2, boss: -1, pct: -1, obj: '', med: -1, medShow: -1 };
 const BIG = "'Saira Stencil One', 'Saira Condensed', sans-serif", SMALL = "'Saira Condensed', sans-serif";
 let objT = 0;
 const sp = { x: 0, y: 0 }, _t = new THREE.Vector3();
@@ -22,7 +23,7 @@ let hitMark = 0, hitKind = 0, hurtT = 0, hurtAng = 0, calloutTimer = 0, hintTime
 export function initHud() {
   cv = $('fx'); g = cv.getContext('2d');
   for (const id of ['hud', 'hearts', 'wName', 'ammo', 'stageName', 'railFill', 'railPips', 'score', 'mult', 'bossBar', 'bossName', 'bossFill', 'callout', 'hint', 'vignette', 'btnReload', 'btnSwap', 'swapName', 'armor',
-    'hpNum', 'hpRow', 'armorRow', 'railPct', 'objective', 'weapon', 'ammoMax', 'ammoFill', 'wPic']) el[id] = $(id);
+    'hpNum', 'hpRow', 'armorRow', 'railPct', 'objective', 'weapon', 'ammoMax', 'ammoFill', 'wPic', 'btnMed', 'medCount']) el[id] = $(id);
   resizeHud();
 }
 
@@ -57,6 +58,12 @@ export function markHurt(from, guarded) {
   hurtT = 0.9;
   if (from) { const s = toScreen(from, sp); hurtAng = s ? Math.atan2(s.y - vh / 2, s.x - vw / 2) : Math.PI / 2; }
 }
+// A medkit went in: a green flash at the edge of the view, and the button jumps.
+export function markHeal() {
+  el.vignette.className = 'heal';
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.vignette.className = P.hp <= 2 ? 'low' : ''; }));
+  el.btnMed.classList.remove('used'); void el.btnMed.offsetWidth; el.btnMed.classList.add('used');
+}
 export function popMult() { el.mult.classList.remove('pop'); void el.mult.offsetWidth; el.mult.classList.add('pop'); }
 
 function syncDom(mult) {
@@ -75,6 +82,10 @@ function syncDom(mult) {
   if (sc !== last.score) { last.score = sc; el.score.textContent = money(sc); }
   if (mult !== last.mult) { last.mult = mult; el.mult.textContent = 'x' + mult; el.mult.classList.toggle('hot', mult > 1); }
   const w = WEAPONS[P.weapon], reloading = P.reloadT > 0, mag = magOf(P.weapon);
+  // The medkit button is there once you carry one, and stays, greyed out, after the last is used.
+  const med = medkitsLeft(P.medUsed), medShow = med > 0 || P.medUsed > 0 ? 1 : 0;
+  if (medShow !== last.medShow) { last.medShow = medShow; el.btnMed.hidden = !medShow; }
+  if (med !== last.med) { last.med = med; el.medCount.textContent = med; el.btnMed.classList.toggle('none', med === 0); }
   const nx = nextGun() || '';
   if (nx !== last.next) { last.next = nx; el.btnSwap.hidden = !nx; el.swapName.textContent = nx ? WEAPONS[nx].label : ''; }
   if (P.weapon !== last.weapon || P.ammo !== last.ammo || reloading !== last.reloading || mag !== last.mag) {

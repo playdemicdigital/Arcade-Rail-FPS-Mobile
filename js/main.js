@@ -9,7 +9,7 @@ import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft,
 import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon, drawGun } from './player.js';
 import * as Shop from './shop.js';
 import { input, initInput, resetInput } from './input.js';
-import { initHud, resizeHud, showHud, setupHud, drawHud, callout, hint, markHit, markHurt, popMult } from './hud.js';
+import { initHud, resizeHud, showHud, setupHud, drawHud, callout, hint, markHit, markHurt, markHeal, popMult } from './hud.js';
 import { UI, initUI, toast, showError } from './ui.js';
 import { initDev } from './dev.js';
 import { save, loadSave, writeSave, glbAll } from './store.js';
@@ -25,7 +25,7 @@ const mult = () => Math.min(5, 1 + Math.floor(G.stats.streak / TUNE.streakStep))
 function setPhase(p) { G.phase = p; G.phaseT = 0; }
 const setOf = (idx) => SETS[LEVELS[idx].set || 'west'];
 // The kind of place a stage is set in, which decides the scenery models it needs: port, city, garage or metro. None for the west.
-const areaOf = (idx) => { const th = THEMES[LEVELS[idx].theme]; return th.kind === 'indoor' ? th.style : th.kind === 'port' || th.kind === 'city' ? th.kind : null; };
+const areaOf = (idx) => { const th = THEMES[LEVELS[idx].theme]; return th.kind === 'indoor' ? th.style : th.kind === 'heli' ? 'roof' : th.kind === 'port' || th.kind === 'city' ? th.kind : null; };
 
 // ---------- hooks used by the other modules ----------
 G.hooks.callout = callout;
@@ -64,6 +64,18 @@ G.hooks.give = (item, pos) => {
 };
 G.hooks.reinforce = (type, stop) => spawnEnemy(type, stop, { extra: true });
 
+// Use a medkit: bought in the Armory, at most SHOP.medkit.max carried and the same number used in one stage.
+function useMedkit() {
+  if (P.hp <= 0) return;
+  if (Shop.medkitsLeft(P.medUsed) <= 0) { sfx.deny(); hint(P.medUsed >= SHOP.medkit.max ? `Only ${SHOP.medkit.max} medkits a mission` : 'No medkits left · buy more in the Armory', 2.2); return; }
+  if (P.hp >= TUNE.hearts) { sfx.deny(); hint('Health is already full', 1.6); return; }
+  const before = P.hp;
+  P.hp = Math.min(TUNE.hearts, P.hp + TUNE.medHeal); P.medUsed++;
+  Shop.spendMedkit();
+  sfx.pickup('hp'); markHeal();
+  hint(`Medkit used · +${Math.round(((P.hp - before) / TUNE.hearts) * 100)} health`, 2);
+}
+
 // ---------- stage flow ----------
 function startStage(idx) {
   G.idx = idx; G.def = LEVELS[idx]; G.set = setOf(idx);
@@ -93,7 +105,7 @@ function startStage(idx) {
 
 // What the player's boots land on in each kind of place.
 const SURFACE = { town: 'dirt', canyon: 'dirt', mine: 'gravel', port: 'concrete', city: 'concrete', garage: 'concrete', metro: 'concrete' };
-const placeOf = (def) => { const th = THEMES[def.theme]; return th.style || th.kind; };
+const placeOf = (def) => { const th = THEMES[def.theme]; return th.amb || th.style || th.kind; };
 
 // Fetch the campaign's models if they are not here yet, then start. Stand-ins cover anything that fails to load.
 let starting = false;
@@ -191,9 +203,10 @@ function updatePlay(dt) {
   } else if (G.phase === 'walk') {
     G.stats.time += dt;
     const target = st ? st.s : L.end, remain = target - G.railS;
-    const sp = TUNE.jog * clamp(remain / 2.4 + 0.2, 0.2, 1);
-    G.railS = Math.min(target, G.railS + sp * dt); pace = sp / TUNE.jog;
-    if ((G.stepD = (G.stepD || 0) + sp * dt) >= TUNE.stride) { G.stepD = 0; sfx.step(SURFACE[placeOf(G.def)] || 'dirt', 0.55 + 0.45 * pace); }
+    const jog = TUNE.jog * (L.heli ? TUNE.heliSpeed : 1);
+    const sp = jog * clamp(remain / (L.heli ? 5 : 2.4) + 0.2, 0.2, 1);
+    G.railS = Math.min(target, G.railS + sp * dt); pace = sp / jog;
+    if (!L.heli && (G.stepD = (G.stepD || 0) + sp * dt) >= TUNE.stride) { G.stepD = 0; sfx.step(SURFACE[placeOf(G.def)] || 'dirt', 0.55 + 0.45 * pace); }
     if (st && remain < 7) lookS = lerp(G.railS + 8, st.s + 12, 1 - Math.max(0, remain) / 7);
     if (st && !st.preDone && G.railS > st.s - 19) {       // drones that swoop in while you walk
       st.preDone = true;
@@ -219,11 +232,13 @@ function updatePlay(dt) {
     if (G.phaseT > (st.def.boss ? 2.2 : 1.0)) { G.stopIdx++; setPhase('walk'); }
   } else if (G.phase === 'dead') {
     lookS = G.railS + 8;
-    W.camera.position.y = Math.max(0.5, W.camera.position.y - dt * 0.9);
+    if (L.heli) { W.camera.position.y = Math.max(1.2, W.camera.position.y - dt * 3.4); W.camera.rotation.y += dt * 1.1; W.camera.rotation.z += dt * 0.25; W.camera.updateMatrixWorld(true); }       // shot down: it spins as it drops
+    else W.camera.position.y = Math.max(0.5, W.camera.position.y - dt * 0.9);
     if (G.phaseT > 1.7) { finish(false); return; }
   }
   // A flying boss lifts the gaze; everything else is fought at eye level.
   lookY += ((E.boss && E.boss.def.lookY ? E.boss.def.lookY : 1.45) - lookY) * Math.min(1, dt * 1.5);
+  if (input.med) { input.med = false; if (live) useMedkit(); }
   const aiming = live && input.stick.id !== null;          // the thumb is on the aim stick
   if (G.phase !== 'dead') updateCamera(dt, lookS, lookY, pace, aiming);
   updateAim(dt, input);
@@ -240,6 +255,7 @@ function showTitleScene() {
   resetEntities(); FX.reset();
   G.layout = buildLevel(G.def);
   setTorch(true);                 // no flashlight on the menu backdrop
+  W.cabin.visible = false;        // nor the helicopter's door frame
   Audio.ambience(placeOf(G.def));
   P.rig.visible = false;
   G.mode = 'title';
@@ -275,7 +291,9 @@ const dev = {
     if (key === 'unlockAll' && UI.open === 'stages') UI.show('stages');
     if (key === 'magSize') setWeapon(P.weapon);
     if (key === 'torchOn' || key === 'torchAll' || key === 'torchDim') setTorch(G.mode === 'title');
+    if (key === 'heliFrame') W.cabin.visible = TUNE.heliFrame && !!(G.layout && G.layout.heli);
     if (key === 'photoTex') setPhoto(TUNE.photoTex);
+    if (key === 'padAlpha') document.documentElement.style.setProperty('--pad', TUNE.padAlpha);
     if (key === 'samples' || /^vol/.test(key)) Audio.apply();
     if ((key === 'ownAll' || key === 'priceMul') && UI.open === 'armory') UI.show('armory');
   },
@@ -331,7 +349,8 @@ async function boot(hot) {
   try { initWorld($('gl')); } catch (e) { showError('This device could not start 3D graphics (WebGL). Close other apps or tabs and open the game again.'); return; }
   pr = W.renderer.getPixelRatio();
   FX.init(); initPlayer(); initHud(); initUI(); initDev(dev);
-  initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload'), swap: $('btnSwap') });
+  initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload'), swap: $('btnSwap'), med: $('btnMed') });
+  document.documentElement.style.setProperty('--pad', TUNE.padAlpha);
 
   UI.on.openStages = () => UI.show('stages');
   UI.on.play = (i) => playStage(i);

@@ -1,13 +1,13 @@
 // Offline support. Network first, so a new version shows up as soon as you are online;
 // the cache is only the fallback. Bump VERSION when you publish changed files.
-const VERSION = 'rivetgulch-v11';
+const VERSION = 'rivetgulch-v12';
 const CORE = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'models/index.json', 'audio/index.json',
   'js/main.js', 'js/config.js', 'js/ctx.js', 'js/util.js', 'js/build.js', 'js/world.js', 'js/models.js', 'js/entities.js',
   'js/player.js', 'js/fx.js', 'js/hud.js', 'js/input.js', 'js/ui.js', 'js/store.js', 'js/audio.js', 'js/tune.js', 'js/dev.js', 'js/shop.js',
   'vendor/three.module.min.js', 'fonts/rye.woff2', 'fonts/saira-500.woff2', 'fonts/saira-700.woff2', 'fonts/saira-stencil.woff2',
   'icons/icon-192.png', 'icons/icon-512.png',
   // the HUD and menu art
-  'ui/icons.webp', 'ui/ring.webp', 'ui/stick.webp', 'ui/plate-round.webp', 'ui/logo.webp', 'ui/grunge.webp', 'ui/bar.webp', 'ui/brush.webp', 'ui/hurt.webp', 'ui/panel.webp',
+  'ui/icons.webp', 'ui/logo.webp', 'ui/grunge.webp', 'ui/bar.webp', 'ui/brush.webp', 'ui/hurt.webp', 'ui/panel.webp',
   'ui/gun-revolver.webp', 'ui/gun-scattergun.webp', 'ui/gun-rattler.webp', 'ui/gun-pistol.webp', 'ui/gun-shotgun.webp', 'ui/gun-smg.webp'];
 
 self.addEventListener('install', (e) => {
