@@ -6,7 +6,7 @@ const fresh = () => ({
   v: 1,
   unlocked: 1,                                   // how many stages are open
   best: LEVELS.map(() => ({ score: 0, stars: 0 })),
-  settings: { sens: 1, assist: 1, sound: true, music: true, lefty: false },
+  settings: { sens: 1, assist: 1, sound: true, music: true, lefty: false, aimMode: 'pos' },   // aimMode: 'pos' stick position = aim position, 'glide' hold the stick to keep the aim moving
 });
 
 export const save = fresh();

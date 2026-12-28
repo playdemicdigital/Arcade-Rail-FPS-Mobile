@@ -104,7 +104,7 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
   .sheet-card { padding: 12px 16px; gap: 8px; }
   .sheet-card h2 { font-size: 22px; }
   .set { min-height: 38px; }
-  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .sheet-card .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
   .result-card { padding: 12px 18px 12px; gap: 3px; }
   .stats { margin: 2px 0 6px; }
 }

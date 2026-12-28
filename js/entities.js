@@ -69,7 +69,7 @@ function face(e, dt, k) {
 export function spawnEnemy(type, stop, opt) {
   const def = ENEMIES[type];
   const e = base(type, _a.set(0, 0, 0), def.spheres);
-  Object.assign(e, { isEnemy: true, counts: !(opt && opt.extra), def, type, hp: def.hp, hp0: def.hp, bounty: def.bounty, stop, state: 'in', st: 0, aim: 0, flash: 0, squash: 1, scale: def.scale || 1, wait: rand(0.3, 1.0), token: false });
+  Object.assign(e, { isEnemy: true, counts: !(opt && opt.extra), def, type, hp: def.hp, hp0: def.hp, bounty: def.bounty, stop, state: 'in', st: 0, aim: 0, flash: 0, squash: 1, scale: def.scale || 1, wait: rand(0.15, 0.6), token: false });
   e.m = makeModel(def.slot);
   if (e.scale !== 1) e.m.root.scale.setScalar(e.scale);
   W.group.add(e.m.root);
@@ -97,7 +97,7 @@ const INIT = {
   drone(e, stop, opt) {
     e.dd = rand(7, 13.5); e.lat = rand(-1, 1) * Math.min(5.5, e.dd * 0.42); e.h = rand(2.3, Math.min(4.6, 1.6 + e.dd * 0.33)); e.ph = rand(6.28);
     e.pos.copy(W.at(G.railS + 34, (e.lat > 0 ? 1 : -1) * rand(8, 14), rand(7, 11), _a));
-    e.wait = rand(0.8, 1.8); e.follow = !!opt.follow;
+    e.wait = rand(0.5, 1.1); e.follow = !!opt.follow;
   },
   roller(e, stop) {
     e.rs = stop.s + rand(26, 30); e.lat = rand(-2, 2); e.ph = rand(6.28); e.rs0 = e.rs - stop.s;
@@ -109,7 +109,7 @@ const INIT = {
       const d = rand(10.5, 13.5), l = (Math.random() < 0.5 ? -1 : 1) * rand(1.2, 3.8), p = W.at(stop.s + d, l, 0, _a);
       if (W.seen(stop.eye, p, 1.35) && W.seen(stop.eye, p, 2.3)) { e.stand = d; e.lat1 = l; break; }
     }
-    e.pos.copy(W.at(e.rs, e.lat, 0, _a)); e.wait = 2.2;
+    e.pos.copy(W.at(e.rs, e.lat, 0, _a)); e.wait = 1.6;
   },
   boss(e, stop) {
     e.rs = stop.s + 30; e.lat = 0; e.stand = 15.5; e.sway = 0;
@@ -152,7 +152,7 @@ function attackCycle(e, dt, chargeT, coolT, dmg, muzzleY) {
   } else if (e.state === 'cool') {
     e.aim = Math.max(0, e.aim - dt * 3);
     e.wait -= dt;
-    if (e.wait <= 0) { e.state = 'ready'; e.wait = rand(0.2, 0.9); }
+    if (e.wait <= 0) { e.state = 'ready'; e.wait = rand(0.1, 0.45); }
   }
   return false;
 }
@@ -167,7 +167,7 @@ const UPDATE = {
       e.wait -= dt;
       if (e.wait <= 0) e.state = 'in';
     } else if (attackCycle(e, dt, e.def.charge, e.def.cool, e.def.dmg, 1.4)) {
-      if (Math.random() < 0.4 && e.type === 'grunt') { e.state = 'duck'; e.wait = rand(1.0, 1.9); }
+      if (Math.random() < 0.35 && e.type === 'grunt') { e.state = 'duck'; e.wait = rand(0.7, 1.3); }
     }
     const k = smooth(e.k);
     if (e.tall) { e.pos.lerpVectors(e.hide, e.out, k); e.squash = 1; } else { e.squash = 0.4 + 0.6 * k; }
@@ -237,12 +237,12 @@ const UPDATE = {
       else { e.at = 0.9; e.gangLeft = rage ? 3 : 2; }
     }
     if (e.act === 'volley' && e.at <= 0) {
-      if (e.volleyLeft-- > 0) { throwDynamite(_a.copy(e.pos).add(_b.set(rand(-1.6, 1.6), 3.6 * e.scale, 0.6))); e.at = rage ? 0.42 : 0.6; e.aim = 1; }
-      else { e.act = 'idle'; e.at = rage ? 1.3 : 2.0; }
+      if (e.volleyLeft-- > 0) { throwDynamite(_a.copy(e.pos).add(_b.set(rand(-1.6, 1.6), 3.6 * e.scale, 0.6))); e.at = rage ? 0.36 : 0.5; e.aim = 1; }
+      else { e.act = 'idle'; e.at = rage ? 1.0 : 1.5; }
     }
     if (e.act === 'gang' && e.at <= 0) {
       if (e.gangLeft-- > 0) { G.hooks.reinforce(pick(def.gang), e.stop); e.at = 0.45; }
-      else { e.act = 'idle'; e.at = rage ? 1.4 : 2.2; }
+      else { e.act = 'idle'; e.at = rage ? 1.0 : 1.6; }
     }
     if (e.act === 'cannon') {
       e.charge += dt / def.cannon[ph];
@@ -258,7 +258,7 @@ const UPDATE = {
         _a.copy(e.pos); _a.y += 2.6 * e.scale;
         FX.puff(_a, { flash: true, color: 0xffa040, size: 4, life: 0.14 }); FX.tracer(_a, _b.copy(G.eye).setY(G.eye.y - 0.3), 0xff5030);
         sfx.boom(); G.hooks.hurt(2, e.pos);
-        e.act = 'idle'; e.at = rage ? 1.2 : 1.9;
+        e.act = 'idle'; e.at = rage ? 0.9 : 1.4;
       }
     }
     if (e.act === 'stun') { e.aim = Math.max(0, e.aim - dt * 2); e.m.root.rotation.z = Math.sin(e.t * 20) * 0.03; if (e.at <= 0) { e.act = 'idle'; e.at = 0.8; e.m.root.rotation.z = 0; } }

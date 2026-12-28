@@ -19,21 +19,21 @@ export const WEAPONS = {
 
 // spheres: [x, y, z, radius, isWeakPoint]. y is measured from the feet (from the centre for the buzzard).
 export const ENEMIES = {
-  grunt:  { slot: 'gunslinger',   name: 'Gunslinger',   hp: 2,  bounty: 100, charge: 2.3, cool: 1.4, dmg: 1,
+  grunt:  { slot: 'gunslinger',   name: 'Gunslinger',   hp: 2,  bounty: 100, charge: 1.9, cool: 0.9, dmg: 1,
             spheres: [[0, 1.12, 0, 0.5], [0, 1.78, 0, 0.3, 1], [0, 0.45, 0, 0.38]], top: 2.1 },
-  sniper: { slot: 'sharpshooter', name: 'Sharpshooter', hp: 2,  bounty: 200, charge: 3.3, cool: 2.0, dmg: 2,
+  sniper: { slot: 'sharpshooter', name: 'Sharpshooter', hp: 2,  bounty: 200, charge: 2.6, cool: 1.3, dmg: 2,
             spheres: [[0, 1.15, 0, 0.45], [0, 1.86, 0, 0.28, 1], [0, 0.5, 0, 0.35]], top: 2.2 },
-  drone:  { slot: 'buzzard',      name: 'Buzzard',      hp: 1,  bounty: 120, charge: 1.8, cool: 1.7, dmg: 1,
+  drone:  { slot: 'buzzard',      name: 'Buzzard',      hp: 1,  bounty: 120, charge: 1.5, cool: 1.1, dmg: 1,
             spheres: [[0, 0, 0, 0.52]], top: 0.6 },
   roller: { slot: 'roller',       name: 'Fuse Roller',  hp: 2,  bounty: 150, speed: 5.0, dmg: 2,
             spheres: [[0, 0.5, 0, 0.5], [0, 1.2, 0, 0.36, 1]], top: 1.6 },
-  heavy:  { slot: 'bruiser',      name: 'Bruiser',      hp: 9,  bounty: 400, charge: 3.0, cool: 1.8, dmg: 2,
+  heavy:  { slot: 'bruiser',      name: 'Bruiser',      hp: 9,  bounty: 400, charge: 2.4, cool: 1.2, dmg: 2,
             spheres: [[0, 1.35, 0, 0.82], [0, 2.3, 0, 0.34, 1], [0, 0.45, 0, 0.5]], top: 2.9 },
   boss1:  { slot: 'boilerbill',   name: 'Boiler Bill',  hp: 90, bounty: 5000, boss: true, scale: 1,
-            volley: [3, 4], cannon: [3.4, 2.8], stagger: 7, gang: ['grunt', 'drone', 'roller'],
+            volley: [3, 4], cannon: [2.9, 2.4], stagger: 7, gang: ['grunt', 'drone', 'roller'],
             spheres: [[0, 2.6, 0, 1.3], [0, 2.6, 1.0, 0.6, 1], [0, 3.95, 0, 0.5], [0, 0.9, 0, 0.9]], top: 5.2 },
   boss2:  { slot: 'ironbaron',    name: 'The Iron Baron', hp: 125, bounty: 9000, boss: true, scale: 1.15,
-            volley: [3, 4], cannon: [3.2, 2.7], stagger: 9, gang: ['grunt', 'drone', 'roller', 'grunt', 'sniper'],
+            volley: [3, 5], cannon: [2.8, 2.3], stagger: 9, gang: ['grunt', 'drone', 'roller', 'grunt', 'sniper'],
             spheres: [[0, 2.6, 0, 1.3], [0, 2.6, 1.0, 0.6, 1], [0, 3.95, 0, 0.5], [0, 0.9, 0, 0.9]], top: 5.2 },
 };
 
@@ -64,7 +64,7 @@ export const THEMES = {
 //   turns bend of the path, in degrees, one per 22 m
 //   chargeMul stretches every robot's wind-up; maxChargers is how many may wind up at once; breather is the pause after any robot fires
 export const LEVELS = [
-  { name: 'Main Street', breather: 1.6, outlaw: 'The Tin Pan Gang', theme: 'townSunset', seed: 11, chargeMul: 1.7, maxChargers: 1,
+  { name: 'Main Street', breather: 0.7, outlaw: 'The Tin Pan Gang', theme: 'townSunset', seed: 11, chargeMul: 1.2, maxChargers: 2,
     turns: [0, 12, -18, 10, -8, 14, -10],
     stops: [
       { pre: 'c3', w: ['g2', 'g2'] },
@@ -72,7 +72,7 @@ export const LEVELS = [
       { pre: 'c2 d2', w: ['d3', 'g3 d1'], items: ['hp'] },
       { pre: 'c3', w: ['g3', 'g3 d2', 'g2 r1'], items: ['tnt', 'sg'] },
     ] },
-  { name: 'Rooftop Row', breather: 1.0, outlaw: 'The Shingle Sisters', theme: 'townDusk', seed: 23, chargeMul: 1.3, maxChargers: 2,
+  { name: 'Rooftop Row', breather: 0.45, outlaw: 'The Shingle Sisters', theme: 'townDusk', seed: 23, chargeMul: 1.05, maxChargers: 2,
     turns: [0, -16, 22, -12, 18, -20, 10, -8],
     stops: [
       { pre: 'c3', w: ['g3', 's1 g2'] },
@@ -81,7 +81,7 @@ export const LEVELS = [
       { pre: 'd2', w: ['s2 g2', 'g4 d2'], items: ['gt'] },
       { pre: 'c4', w: ['r3', 's2 g3', 'g3 d3'], items: ['tnt', 'hp'] },
     ] },
-  { name: 'Copperhead Mine', breather: 0.8, outlaw: 'Boiler Bill', theme: 'mine', seed: 37, chargeMul: 1.2, maxChargers: 2,
+  { name: 'Copperhead Mine', breather: 0.35, outlaw: 'Boiler Bill', theme: 'mine', seed: 37, chargeMul: 0.95, maxChargers: 2,
     turns: [0, 14, -22, 16, -12, 20, -14, 8],
     stops: [
       { pre: 'c2', w: ['g3', 'h1'], items: ['sg'] },
@@ -90,7 +90,7 @@ export const LEVELS = [
       { pre: 'c2', w: ['g3 s1', 'h1 r2'], items: ['tnt', 'gt'] },
       { pre: '', boss: 'boss1', items: ['hp', 'sg'] },
     ] },
-  { name: 'The Deep Shaft', breather: 0.6, outlaw: 'The Lamplighters', theme: 'mineDeep', seed: 41, chargeMul: 1.1, maxChargers: 2,
+  { name: 'The Deep Shaft', breather: 0.3, outlaw: 'The Lamplighters', theme: 'mineDeep', seed: 41, chargeMul: 0.9, maxChargers: 3,
     turns: [0, -18, 14, 20, -24, 12, -10, 16],
     stops: [
       { pre: 'c3', w: ['g4', 'd3 r2'] },
@@ -99,7 +99,7 @@ export const LEVELS = [
       { pre: 'c2 d2', w: ['r4', 'h2'], items: ['tnt', 'gt'] },
       { pre: 'c4', w: ['g4 s2', 'd4 r2', 'h1 g2 s1'], items: ['hp', 'tnt'] },
     ] },
-  { name: "Dead Man's Pass", breather: 0.5, outlaw: 'The Buzzard Flock', theme: 'canyonNight', seed: 53, chargeMul: 1.1, maxChargers: 2,
+  { name: "Dead Man's Pass", breather: 0.25, outlaw: 'The Buzzard Flock', theme: 'canyonNight', seed: 53, chargeMul: 0.85, maxChargers: 3,
     turns: [0, 20, -14, -18, 24, -10, 16, -20, 12],
     stops: [
       { pre: 'c3 d2', w: ['g4', 's2 d2'] },
@@ -109,7 +109,7 @@ export const LEVELS = [
       { pre: 'd3', w: ['s3 g2', 'h2'], items: ['hp'] },
       { pre: 'c4', w: ['g4 r2', 'd4 s2', 'h1 g3 r2'], items: ['tnt', 'sg', 'hp'] },
     ] },
-  { name: 'The Iron Depot', breather: 0.45, outlaw: 'The Iron Baron', theme: 'depotDawn', seed: 67, chargeMul: 1.0, maxChargers: 3,
+  { name: 'The Iron Depot', breather: 0.2, outlaw: 'The Iron Baron', theme: 'depotDawn', seed: 67, chargeMul: 0.8, maxChargers: 3,
     turns: [0, -12, 18, -16, 10, 14, -18, 8],
     stops: [
       { pre: 'c3', w: ['g4 s1', 'r3 d3'], items: ['sg'] },

@@ -11,7 +11,8 @@ export const input = {
 };
 
 let el = null;
-const R = 52;       // how far the thumb travels for full speed, in pixels
+const R = 52;       // glide aiming: how far the thumb travels for full speed, in pixels
+const TRAVEL = 72;  // position aiming: thumb travel from the centre to the border, in pixels, at sensitivity 1
 
 function setKnob(dx, dy) { el.knob.style.transform = `translate(${dx}px, ${dy}px)`; }
 function releaseStick() {
@@ -66,6 +67,15 @@ export function initInput(nodes) {
     if (e.pointerId !== s.id) return;
     e.preventDefault();
     let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
+    if (save.settings.aimMode !== 'glide') {
+      // Position aiming: the stick has a fixed, invisible border around the spot where the thumb landed.
+      // The offset inside that border is the aim: 30% of the way right points the gun 30% of the way right.
+      const T = clamp(TRAVEL / (save.settings.sens || 1), 36, 150);
+      s.x = clamp(dx / T, -1, 1); s.y = clamp(dy / T, -1, 1);
+      const vis = Math.min(T, 60);
+      setKnob(s.x * vis, s.y * vis);
+      return;
+    }
     const d = Math.hypot(dx, dy);
     if (d > R) {                // drag the base along so the thumb never runs out of room
       const k = (d - R) / d;

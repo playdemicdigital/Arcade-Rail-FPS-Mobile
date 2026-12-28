@@ -8,7 +8,7 @@ import { sfx } from './audio.js';
 import { G } from './ctx.js';
 import { save } from './store.js';
 import { castShot, nearestToRay, damage } from './entities.js';
-import { clamp, damp, angDiff, rand } from './util.js';
+import { clamp, damp, angDiff, rand, smooth } from './util.js';
 
 const V = THREE.Vector3;
 const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _ndc = new THREE.Vector2();
@@ -17,6 +17,7 @@ const ray = new THREE.Raycaster();
 export const P = {
   hp: CFG.maxHP, weapon: 'revolver', ammo: 6, cd: 0, reloadT: 0, autoReload: 0,
   cx: 0, cy: 0, hold: 0,            // crosshair in screen units: -1..1 both ways
+  ax: 0, ay: 0.05, sx: 0, sy: 0,    // where the aim is headed (the camera turns towards this), and the smoothed stick
   yaw: 0, viewYaw: 0, viewPitch: 0, bob: 0, speed: 0, kick: 0, inv: 0,
   hover: null, onTarget: false, spinV: 0, fired: 0,
   rig: null, aimer: null, kickG: null, gun: null, muzzle: null,
@@ -43,7 +44,7 @@ export function setWeapon(name, keepAmmo) {
 }
 
 export function resetPlayer() {
-  P.hp = CFG.maxHP; P.cx = 0; P.cy = 0.05; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
+  P.hp = CFG.maxHP; P.cx = 0; P.cy = 0.05; P.ax = 0; P.ay = 0.05; P.sx = 0; P.sy = 0; P.cd = 0; P.kick = 0; P.inv = 0; P.bob = 0; P.speed = 0; P.viewYaw = 0; P.viewPitch = 0; P.hold = 0;
   setWeapon('revolver');
   const p = W.at(1, 0, 0, _a), q = W.at(0, 0, 0, _b);
   P.yaw = Math.atan2(-(p.x - q.x), -(p.z - q.z));
@@ -60,8 +61,8 @@ export function updateCamera(dt, lookS, lookY, pace) {
   const want = Math.atan2(-(_a.x - cam.position.x), -(_a.z - cam.position.z));
   P.yaw += angDiff(P.yaw, want) * Math.min(1, dt * 3.2);
   const port = W.portrait;
-  P.viewYaw = damp(P.viewYaw, -P.cx * (port ? 0.38 : 0.25), 7, dt);
-  P.viewPitch = damp(P.viewPitch, P.cy * (port ? 0.16 : 0.12), 7, dt);
+  P.viewYaw = damp(P.viewYaw, -P.ax * (port ? YAW_P : YAW_L), 7, dt);
+  P.viewPitch = damp(P.viewPitch, P.ay * (port ? PITCH_P : PITCH_L), 7, dt);
   P.kick = Math.max(0, P.kick - dt * 7);
   const sh = FX.shakeAmt;
   cam.rotation.set(
@@ -74,6 +75,33 @@ export function updateCamera(dt, lookS, lookY, pace) {
 }
 
 // ---------- aiming ----------
+const YAW_L = 0.25, YAW_P = 0.38, PITCH_L = 0.12, PITCH_P = 0.16;     // how far the view turns with the aim, landscape and portrait
+const REST_Y = 0.05;
+
+// Position aiming: the stick's offset is the aim. Centre is straight ahead, the border is the edge of the screen.
+// The aim is held as a direction in the world, so a robot stays under the crosshair while the view catches up.
+function aimByPosition(dt, input, set) {
+  const port = W.portrait, yMin = port ? -0.3 : -0.7, yMax = port ? 0.8 : 0.78;
+  P.sx = damp(P.sx, clamp(input.stick.x, -1, 1), 26, dt);
+  P.sy = damp(P.sy, clamp(input.stick.y, -1, 1), 26, dt);
+  P.ax = P.sx * 0.95;
+  P.ay = P.sy < 0 ? REST_Y - P.sy * (yMax - REST_Y) : REST_Y - P.sy * (REST_Y - yMin);
+  const tV = Math.tan((W.camera.fov * Math.PI) / 360), tH = tV * W.camera.aspect;
+  const yaw = P.ax * (port ? YAW_P : YAW_L) + Math.atan(P.ax * tH), pitch = P.ay * (port ? PITCH_P : PITCH_L) + Math.atan(P.ay * tV);
+  let cx = clamp(Math.tan(yaw + P.viewYaw) / tH, -0.98, 0.98), cy = clamp(Math.tan(pitch - P.viewPitch) / tV, -0.9, 0.95);
+  if (set.assist) {            // the crosshair leans onto a robot it is close to
+    ray.setFromCamera(_ndc.set(cx, cy), W.camera);
+    const reach = set.assist === 2 ? 0.06 : 0.04;
+    const near = nearestToRay(ray.ray.origin, ray.ray.direction, reach);
+    if (near && (near.e.isEnemy || near.e.kind === 'dyn')) {
+      _a.copy(near.point).project(W.camera);
+      const k = (set.assist === 2 ? 0.8 : 0.6) * smooth(1 - Math.max(0, near.angle) / reach);
+      cx += (_a.x - cx) * k; cy += (_a.y - cy) * k;
+    }
+  }
+  P.cx = damp(P.cx, cx, 34, dt); P.cy = damp(P.cy, cy, 34, dt);
+}
+
 export function updateAim(dt, input) {
   const w = window.innerWidth, h = window.innerHeight, set = save.settings;
   ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
@@ -85,6 +113,8 @@ export function updateAim(dt, input) {
     P.cx = clamp((input.mouse.x / w) * 2 - 1, -0.96, 0.96); P.cy = clamp(1 - (input.mouse.y / h) * 2, -0.9, 0.92);
   }
   const sx = input.stick.x, sy = input.stick.y, mag = Math.hypot(sx, sy);
+  if (mag > 0.08 || input.stick.id !== null) input.mouse.active = false;
+  if (set.aimMode !== 'glide' && !input.mouse.active) { aimByPosition(dt, input, set); return finishAim(); }
   const foe = set.assist && P.hover && (P.hover.e.isEnemy || P.hover.e.kind === 'dyn') ? P.hover : null;
   if (mag > 0.08) {
     input.mouse.active = false;
@@ -111,7 +141,11 @@ export function updateAim(dt, input) {
   }
   P.cx = clamp(P.cx, -0.95, 0.95);
   P.cy = clamp(P.cy, W.portrait ? -0.3 : -0.7, W.portrait ? 0.8 : 0.78);
+  P.ax = P.cx; P.ay = P.cy; P.sx = 0; P.sy = 0;
+  finishAim();
+}
 
+function finishAim() {
   // The gun points where the crosshair points.
   ray.setFromCamera(_ndc.set(P.cx, P.cy), W.camera);
   const port = W.portrait;

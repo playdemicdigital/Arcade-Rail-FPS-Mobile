@@ -82,6 +82,7 @@ function syncSettings() {
   const s = save.settings;
   $('setSens').value = s.sens; $('setSound').checked = s.sound; $('setMusic').checked = s.music; $('setLefty').checked = s.lefty;
   for (const b of $('setAssist').children) b.classList.toggle('on', +b.dataset.v === s.assist);
+  for (const b of $('setAimMode').children) b.classList.toggle('on', b.dataset.v === (s.aimMode === 'glide' ? 'glide' : 'pos'));
 }
 function applySettings() {
   document.body.classList.toggle('lefty', !!save.settings.lefty);
@@ -180,6 +181,7 @@ export function initUI() {
 
   $('setSens').addEventListener('input', (e) => { save.settings.sens = +e.target.value; applySettings(); });
   $('setAssist').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; save.settings.assist = +b.dataset.v; applySettings(); syncSettings(); });
+  $('setAimMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; save.settings.aimMode = b.dataset.v; applySettings(); syncSettings(); });
   $('setSound').addEventListener('change', (e) => { save.settings.sound = e.target.checked; applySettings(); if (e.target.checked) sfx.ui(); });
   $('setMusic').addEventListener('change', (e) => { save.settings.music = e.target.checked; applySettings(); });
   $('setLefty').addEventListener('change', (e) => { save.settings.lefty = e.target.checked; applySettings(); });

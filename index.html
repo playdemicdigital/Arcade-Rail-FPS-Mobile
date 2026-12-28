@@ -94,7 +94,10 @@
       <button id="btnQuit" class="btn">Stages</button>
     </div>
     <div class="settings">
-      <label class="set" for="setSens"><span>Aim speed</span><input id="setSens" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
+      <div class="set"><span>Stick aiming</span>
+        <div class="seg" id="setAimMode"><button data-v="pos">Position</button><button data-v="glide">Glide</button></div>
+      </div>
+      <label class="set" for="setSens"><span>Aim sensitivity</span><input id="setSens" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
       <div class="set"><span>Aim assist</span>
         <div class="seg" id="setAssist"><button data-v="0">Off</button><button data-v="1">Normal</button><button data-v="2">Strong</button></div>
       </div>
