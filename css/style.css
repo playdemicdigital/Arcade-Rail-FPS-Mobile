@@ -120,21 +120,21 @@ p { margin: 0; }
 #callout small:empty { display: none; }
 #callout.show { opacity: 1; transform: scale(1); transition: opacity 0.14s, transform 0.22s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #callout.out { opacity: 0; transform: scale(1.12); transition: opacity 0.3s, transform 0.3s; }
-#hint { position: absolute; left: 50%; bottom: calc(104px + var(--sb)); transform: translateX(-50%); max-width: 46vw; padding: 5px 14px; text-align: center; font-weight: 700; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
+#hint { position: absolute; left: 50%; bottom: calc(48px + var(--sb)); transform: translateX(-50%); max-width: 46vw; padding: 5px 14px; text-align: center; font-weight: 700; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase;
   background: rgba(8, 10, 14, 0.6); border-left: 3px solid var(--accent); opacity: 0; transition: opacity 0.3s; }
 #hint.show { opacity: 0.96; }
 
-/* Weapon, bottom centre: rounds in the gun, magazine size, the gun's silhouette. */
-#weapon { position: absolute; left: 50%; bottom: calc(14px + var(--sb)); transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: end; gap: 4px 14px; padding: 7px 14px 8px; background: rgba(8, 10, 14, 0.56); }
-#weapon::before, #weapon::after { content: ''; position: absolute; width: 12px; height: 12px; border: 2px solid var(--bone); }
+/* Weapon, bottom centre: a low strip with the gun's silhouette, the rounds left and the magazine size. Kept small so it hides little of the view. */
+#weapon { position: absolute; left: 50%; bottom: calc(8px + var(--sb)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 12px 2px 10px; background: rgba(8, 10, 14, 0.5); }
+#weapon::before, #weapon::after { content: ''; position: absolute; width: 7px; height: 7px; border: 1.5px solid var(--bone); }
 #weapon::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; } #weapon::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
-.wcount { display: flex; align-items: baseline; gap: 4px; }
-#ammo { font-family: var(--display); font-weight: 400; font-size: 36px; line-height: 0.86; min-width: 1.5ch; text-align: right; }
-#ammoMax { font-weight: 700; font-size: 15px; opacity: 0.7; }
-.wgun { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-#wPic { display: block; width: 92px; height: 34px; background: var(--bone); -webkit-mask: var(--gun, none) right center / contain no-repeat; mask: var(--gun, none) right center / contain no-repeat; }
-#wName { font-weight: 700; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; white-space: nowrap; }
-#ammoBar { grid-column: 1 / -1; height: 3px; background: rgba(255, 255, 255, 0.2); }
+.wgun { display: flex; align-items: center; order: -1; }
+#wPic { display: block; width: 50px; height: 20px; background: var(--bone); -webkit-mask: var(--gun, none) center / contain no-repeat; mask: var(--gun, none) center / contain no-repeat; }
+#wName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* the silhouette says which gun; the name stays for screen readers */
+.wcount { display: flex; align-items: baseline; gap: 3px; }
+#ammo { font-family: var(--display); font-weight: 400; font-size: 23px; line-height: 1; min-width: 1.5ch; text-align: right; }
+#ammoMax { font-weight: 700; font-size: 13px; opacity: 0.75; }
+#ammoBar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, 0.2); }
 #ammoFill { display: block; height: 100%; width: 100%; background: var(--accent); transition: width 0.08s; }
 #weapon.low #ammo { color: var(--gold); }
 #weapon.empty #ammo { color: var(--blood); }
@@ -173,10 +173,9 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
   body.lefty #stick { right: calc(18px + var(--sr)); }
   body.lefty #btnFire { left: calc(18px + var(--sl)); }
   body.lefty #btnReload { left: calc(34px + var(--sl)); }
-  #weapon { left: calc(18px + var(--sl)); bottom: calc(180px + var(--sb)); transform: none; gap: 4px 10px; padding: 6px 10px 7px; }
-  #wPic { width: 70px; height: 28px; }
+  #weapon { left: calc(18px + var(--sl)); bottom: calc(176px + var(--sb)); transform: none; }
   body.lefty #weapon { left: auto; right: calc(18px + var(--sr)); }
-  #hint { bottom: calc(270px + var(--sb)); max-width: 84vw; }
+  #hint { bottom: calc(244px + var(--sb)); max-width: 84vw; }
 }
 @media (max-height: 440px) and (orientation: landscape) {
   .sheet-card { padding: 12px 16px; gap: 8px; }
@@ -194,11 +193,10 @@ body.lefty #btnReload { right: auto; left: calc(150px + var(--sl)); }
   #btnFire .ic { font-size: 42px; }
   #btnReload { right: calc(132px + var(--sr)); bottom: calc(14px + var(--sb)); width: 58px; height: 58px; }
   body.lefty #btnReload { left: calc(132px + var(--sl)); }
-  #weapon { bottom: calc(8px + var(--sb)); padding: 5px 12px 6px; }
-  #ammo { font-size: 30px; }
-  #hint { bottom: calc(84px + var(--sb)); }
+  #weapon { bottom: calc(5px + var(--sb)); height: 26px; }
+  #ammo { font-size: 19px; }
+  #hint { bottom: calc(40px + var(--sb)); }
 }
-@media (max-width: 700px) and (orientation: landscape) { #weapon { gap: 4px 8px; padding: 6px 10px 7px; } #wPic { width: 70px; height: 28px; } }
 
 /* ---------- screens ---------- */
 .screen, .sheet { position: fixed; inset: 0; display: none; padding: calc(14px + var(--st)) calc(18px + var(--sr)) calc(14px + var(--sb)) calc(18px + var(--sl)); }
