@@ -26,3 +26,6 @@ export function angDiff(a, b) {
 }
 
 export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+// A file's full address. Browsers disagree on what a relative address inside a CSS variable is relative to, so those are always given whole.
+export const asset = (path) => new URL(path, document.baseURI).href;

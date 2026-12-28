@@ -426,6 +426,13 @@ export async function warmSet(set) {
     await fetch(url).then((r) => r.arrayBuffer()).catch(() => {});
   }
 }
+// The same for any other files (textures, mission pictures): fetched one at a time unless the offline cache already holds them.
+export async function warmFiles(list) {
+  for (const url of list) {
+    try { if (self.caches && await caches.match(url)) continue; } catch (e) { /* no cache storage here */ }
+    await fetch(url).then((r) => r.arrayBuffer()).catch(() => {});
+  }
+}
 export async function restoreShipped(slot) {
   const s = shipped[slot] || (await getIndex())[slot];
   if (!s) { clearCustom(slot); return false; }

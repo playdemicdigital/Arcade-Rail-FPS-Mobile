@@ -24,10 +24,13 @@ When you publish changed files, bump `VERSION` in `sw.js`.
 | `js/entities.js` | Enemies, bosses, thrown explosives, barrels, tin cans, supply crates, and hit detection. |
 | `js/player.js` | Camera, aiming, aim zoom and aim assist, guns, switching, muzzle smoke and shell ejection, armor. |
 | `js/models.js` | Built-in stand-in models and the GLB loader. |
+| `js/build.js` | Geometry batching, the drawn stand-in textures, and the loader for the photo textures in `tex/`. |
 | `js/hud.js`, `js/ui.js`, `js/input.js` | In-game display, menus, touch controls. |
 | `js/fx.js`, `js/audio.js` | Particles and synthesized sound. |
 | `models/` | The Tripo models, one base64 text file per slot, listed in `models/index.json`. |
-| `posters/` | Portraits for the stage posters. |
+| `posters/` | Renders of the models, used for the gun pictures in the Armory. |
+| `tex/` | Photo textures for the ground, walls, building fronts and skies. |
+| `ui/` | HUD and menu art: the icon sheet, button plates, logo, panel textures, mission pictures and gun silhouettes. |
 
 ## Cash, the Armory and guns
 
@@ -103,7 +106,41 @@ because some hosts will not serve `.glb` files; a plain `.glb` in `models/index.
 
 A player can also load their own GLB into a slot from the Models screen. That copy stays in their browser only.
 
+## Textures
+
+The ground, walls, rock, wood, building fronts and skies are photo textures made with Higgsfield (its Muse Image 2.0
+model) and processed by `tools/make_tex.py` (not in this folder) so they repeat without a seam.
+
+- `SURFACES` in `js/build.js` lists them. Each is one texture object for the whole game with a drawn stand-in, and its
+  picture is swapped in place when the file arrives. A stage waits for its own textures before it starts
+  (`stageSurfaces()` in `js/world.js`) and lets go of the ones it does not use.
+- Most are pale and nearly colourless on purpose: the stage code multiplies them by a paint colour, so one plank
+  texture serves every building. Building fronts, hay and skies keep their own colour.
+- Building fronts repeat mirrored and are four windows by four floors, 12 m square; city buildings are sized in whole
+  3 m bays to match. Each front has a lit-window map (`facadeN_lit.webp`, two by two repeats) built by
+  `tools/make_lit.py` from where the glass is in the picture.
+- Skies are a band round the horizon (`skyTex` in a stage's theme), centred on the sun or moon, fading into the painted
+  dome above and into a band of haze in the fog colour below.
+- The western shop signs are painted onto `tex/signboard.webp` when it has loaded.
+- Developer panel, Debug tab: "Realistic surface textures" switches back to the drawn textures.
+
+## HUD and menus
+
+The look is a tactical shooter HUD: dark panels, white type, an orange accent. The art in `ui/` was made with
+Higgsfield as white shapes on black and turned into white-on-clear files (`tools/make_ui.py`), so the stylesheet can
+tint any of it with a CSS mask.
+
+- `ui/icons.webp` is one sheet of 40 icons, 8 across. `<i class="ic ic-NAME">` shows one in the text colour; the names
+  are listed at the top of `css/style.css`.
+- `ui/ring.webp`, `plate-round.webp`, `bar.webp` and `brush.webp` are the button rings, joystick knob, underline and
+  callout stroke. `ui/stick.webp` is the joystick pad and `ui/logo.webp` the title.
+- `ui/gun-SLOT.webp` are side-on silhouettes rendered from the game's own gun models, shown in the ammo panel.
+- `ui/stage-N.webp` are the mission pictures, in the order of `LEVELS`.
+- Health is shown as a percentage with one segment per hit you can take; armor is the blue row under it.
+- A file address inside a CSS variable is always given whole (`asset()` in `js/util.js`), because browsers do not agree
+  on what a relative one is relative to.
+
 ## Credits
 
-Three.js (MIT, see `vendor/THREE-LICENSE.txt`). Fonts: Rye and Saira Condensed (OFL, see `fonts/LICENSE.txt`).
-Models generated with Tripo.
+Three.js (MIT, see `vendor/THREE-LICENSE.txt`). Fonts: Rye, Saira Condensed and Saira Stencil One (OFL, see
+`fonts/LICENSE.txt`). Models generated with Tripo. Textures, skies and UI art generated with Higgsfield.

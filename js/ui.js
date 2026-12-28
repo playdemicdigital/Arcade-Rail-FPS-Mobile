@@ -5,7 +5,7 @@ import { TUNE, saveTune } from './tune.js';
 import { save, writeSave, glbPut, glbDel } from './store.js';
 import { Audio, sfx } from './audio.js';
 import { customInfo, setCustom, clearCustom, restoreShipped, loadSet } from './models.js';
-import { money } from './util.js';
+import { money, asset } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 export const UI = { on: {}, open: 'title', sheet: null, set: null };
@@ -45,43 +45,46 @@ function renderStages() {
   if (!UI.set || !SETS[UI.set]) UI.set = SETS[save.lastSet] ? save.lastSet : 'west';
   const set = UI.set, info = SETS[set], row = $('posterRow');
   $('setTabs').innerHTML = SET_ORDER.map((k) => `<button data-set="${k}" class="${k === set ? 'on' : ''}">${SETS[k].label}</button>`).join('');
-  $('stagesTitle').textContent = set === 'modern' ? 'Pick a target' : 'Pick a bounty';
+  $('stagesTitle').textContent = 'Select mission';
   let stars = 0, total = 0;
+  const cur = Math.min(save.unl[set] || 1, LEVELS.filter((l) => setKey(l) === set).length) - 1;
   row.innerHTML = LEVELS.map((lv, i) => {
     if (setKey(lv) !== set) return '';
     const n = stageNo(i), b = save.best[i], open = TUNE.unlockAll || n < (save.unl[set] || 1);
     stars += b.stars; total += 3;
-    const st = [0, 1, 2].map((k) => (k < b.stars ? '★' : '<b>★</b>')).join('');
-    const pay = !open ? `Clear stage ${n} first` : b.score ? `Best ${money(b.score)}` : 'Not cleared yet';
-    return `<button class="poster wanted${set === 'modern' ? ' dossier' : ''}${open ? '' : ' locked'}" data-i="${i}" data-n="${n}" style="--tilt:${((n * 37) % 5) * 0.5 - 1}deg"${open ? '' : ' aria-disabled="true"'}>
-      <h3>${open ? info.head : 'Locked'}</h3>
-      <div class="plate" style="background-image:url(posters/${lv.face}.webp)"></div>
-      <div class="who">${lv.outlaw}</div>
-      <div class="where">Stage ${n + 1} · ${lv.name}</div>
-      <div class="st">${st}</div>
-      <div class="pay">${pay}</div>
+    const st = [0, 1, 2].map((k) => `<i class="ic ic-star${k < b.stars ? '' : ' no'}"></i>`).join('');
+    const pay = !open ? `Clear mission ${n} first` : b.score ? `Best ${money(b.score)}` : 'Not cleared';
+    return `<button class="mission wanted${open ? '' : ' locked'}${open && n === cur ? ' current' : ''}" data-i="${i}" data-n="${n}" style="--art:url(${asset(`ui/stage-${i}.webp`)})"${open ? '' : ' aria-disabled="true"'}>
+      <span class="mart"></span>
+      <span class="mnum">${String(n + 1).padStart(2, '0')}</span>
+      ${open && n === cur && !b.score ? '<span class="mtag">Next</span>' : lv.stops.some((sd) => sd.boss) ? '<span class="mtag">Boss</span>' : ''}
+      <span class="mbody">
+        <span class="mwhere">${lv.name}</span>
+        <span class="mwho"><i class="ic ic-target"></i>${lv.outlaw}</span>
+        <span class="mfoot"><span class="st" aria-label="${b.stars} of 3 stars">${st}</span><span class="pay">${pay}</span></span>
+      </span>
+      ${open ? '' : '<span class="mlock"><i class="ic ic-lock"></i></span>'}
     </button>`;
   }).join('');
-  $('totalStars').textContent = `★ ${stars} / ${total}`;
+  $('totalStars').innerHTML = `<i class="ic ic-star"></i>${stars} / ${total}`;
   $('cashStages').textContent = money(save.cash);
-  const cur = row.children[Math.min(save.unl[set] || 1, row.children.length) - 1];
-  if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ } }
+  const at = row.children[Math.min(save.unl[set] || 1, row.children.length) - 1];
+  if (at && at.scrollIntoView) { try { at.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ } }
 }
 
 // ---------- results ----------
 UI.showResult = (r) => {
   const lv = LEVELS[r.idx];
   const mine = LEVELS.filter((l) => setKey(l) === setKey(lv)).length, modern = setKey(lv) === 'modern';
-  $('resStage').textContent = `${SETS[setKey(lv)].label} · Stage ${stageNo(r.idx) + 1} · ${lv.name}`;
-  document.querySelector('.result-card').classList.toggle('dossier', modern);
-  $('resTitle').textContent = r.won ? (modern ? 'Target down' : 'Bounty paid') : 'Shot down';
+  $('resStage').textContent = `${SETS[setKey(lv)].label} · Mission ${String(stageNo(r.idx) + 1).padStart(2, '0')} · ${lv.name}`;
+  $('resTitle').textContent = r.won ? 'Mission complete' : 'Mission failed';
   document.querySelector('.result-card').classList.toggle('lost', !r.won);
   $('resBounty').textContent = money(r.score);
-  $('resBest').textContent = r.won ? (r.newBest ? (modern ? 'New best score for this stage.' : 'New best bounty for this stage.') : `Your best here is ${money(r.best)}.`) : modern ? `${lv.outlaw} got away. Go again.` : `${lv.outlaw} got away, and the bounty is forfeit.`;
-  $('resStars').innerHTML = r.won ? [['Stage cleared', r.stars[0]], ['Accuracy 65% or better', r.stars[1]], ['Lost 2 hearts or fewer', r.stars[2]]].map(([t, ok]) => `<span class="${ok ? 'got' : ''}">${t}</span>`).join('') : '';
-  $('resCash').innerHTML = r.won ? `Cash earned <b>+${money(r.pay)}</b> · you have <b>${money(r.cash)}</b>` : `No cash for a failed stage · you have <b>${money(r.cash)}</b>`;
+  $('resBest').textContent = r.won ? (r.newBest ? 'New best score for this mission.' : `Your best here is ${money(r.best)}.`) : `${lv.outlaw} got away. Go again.`;
+  $('resStars').innerHTML = r.won ? [['Mission cleared', r.stars[0]], ['Accuracy 65% or better', r.stars[1]], ['Took 2 hits or fewer', r.stars[2]]].map(([t, ok]) => `<span class="${ok ? 'got' : ''}">${t}</span>`).join('') : '';
+  $('resCash').innerHTML = r.won ? `Cash earned <b>+${money(r.pay)}</b> · you have <b>${money(r.cash)}</b>` : `No cash for a failed mission · you have <b>${money(r.cash)}</b>`;
   const s = r.stats, mm = Math.floor(s.time / 60), ss = String(Math.floor(s.time % 60)).padStart(2, '0');
-  $('resStats').innerHTML = [['Accuracy', s.acc + '%'], [modern ? 'Enemies down' : 'Robots scrapped', s.kills], ['Best streak', s.best], ['Hearts lost', s.hurt], ['Time', `${mm}:${ss}`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('resStats').innerHTML = [['Accuracy', s.acc + '%'], [modern ? 'Enemies down' : 'Robots scrapped', s.kills], ['Best streak', s.best], ['Hits taken', s.hurt], ['Time', `${mm}:${ss}`]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const last = stageNo(r.idx) >= mine - 1;
   $('btnNext').hidden = !r.won || last;
   $('btnAgain').textContent = r.won ? 'Play again' : 'Try again';
@@ -115,7 +118,7 @@ function renderArmory() {
   $('armoryCash').textContent = money(save.cash);
   const cost = Shop.armorCost(), max = SHOP.armor.max;
   const armor = `<article class="gcard armorcard">
-    <div class="ghead"><div class="gpic shield"></div><div class="gname"><h3>Armor</h3><p>${save.armor} of ${max} points · both campaigns</p></div></div>
+    <div class="ghead"><div class="gpic shield"><i class="ic ic-shield"></i></div><div class="gname"><h3>Armor</h3><p>${save.armor} of ${max} points · both campaigns</p></div></div>
     <p class="gnote">Each point soaks up one hit before you lose a heart. They are refilled at the start of every stage.</p>
     <div class="uppips big" aria-label="${save.armor} of ${max}">${pips(save.armor, max)}</div>
     ${cost == null ? '<button class="btn gact" disabled>Fully armored</button>' : `<button class="btn gact buy${save.cash < cost ? ' cant' : ''}" data-act="armor">Add a point · ${money(cost)}</button>`}
@@ -127,7 +130,7 @@ function armoryAction(btn) {
   const no = act === 'buy' ? Shop.buyGun(id) : act === 'up' ? Shop.buyUp(id, btn.dataset.k) : act === 'armor' ? Shop.buyArmor() : act === 'equip' ? Shop.equip(id) : 'x';
   if (no) { sfx.deny(); toast(no); return; }
   if (act === 'equip') sfx.ui(); else sfx.buy();
-  if (act === 'buy') toast(`${WEAPONS[id].label} bought and equipped. Use SWAP in a stage to change guns.`, 3.5);
+  if (act === 'buy') toast(`${WEAPONS[id].label} bought and equipped. Use the swap button in a mission to change guns.`, 3.5);
   renderArmory();
 }
 UI.openArmory = () => { if (UI.open !== 'armory') UI.back = UI.open || 'title'; UI.show('armory'); };
@@ -237,7 +240,7 @@ export function initUI() {
     const b = e.target.closest('.wanted');
     if (!b) return;
     Audio.unlock();
-    if (b.classList.contains('locked')) { toast(`Clear stage ${b.dataset.n} to unlock this one.`); return; }
+    if (b.classList.contains('locked')) { toast(`Clear mission ${b.dataset.n} to unlock this one.`); return; }
     sfx.ui(); UI.on.play(+b.dataset.i);
   });
   $('setTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-set]'); if (!b) return; Audio.unlock(); sfx.ui(); UI.set = b.dataset.set; renderStages(); });

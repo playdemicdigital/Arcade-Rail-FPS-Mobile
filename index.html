@@ -5,7 +5,7 @@
 <title>Rivet Gulch</title>
 <meta name="claude:search" content="Rivet Gulch is an arcade rail shooter played in first person on a phone. You walk automatically, aim with a joystick on the left and press a fire button on the right. Two campaigns of six stages each: outlaw robots in a wild west town, mine and canyon, and masked mercenaries in a modern port, city and subway, with four bosses. Cash from cleared stages buys guns, per-gun upgrades to damage, reload speed and magazine size, and armor in the Armory. It is a 3D light-gun style game, also called an on-rails shooter or shooting gallery, and has a developer settings panel for tuning.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1b0f14">
+<meta name="theme-color" content="#0a0c10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,37 +23,43 @@
 <!-- In-game display and controls -->
 <div id="hud" hidden>
   <div class="hud-tl">
-    <div class="vitals"><div id="hearts" aria-label="Health"></div><div id="armor" aria-label="Armor" hidden></div></div>
-    <div id="weapon"><span id="wName">Six-Shooter</span><span id="ammo"></span></div>
+    <div class="vital hp" id="hpRow"><i class="ic ic-plus"></i><b id="hpNum">100</b><div id="hearts" class="segs" aria-label="Health"></div></div>
+    <div class="vital ar" id="armorRow" hidden><i class="ic ic-shield"></i><div id="armor" class="segs" aria-label="Armor"></div></div>
   </div>
   <div class="hud-tc">
-    <div id="stageName">Main Street</div>
+    <div class="objhead"><i class="ic ic-target"></i><span id="stageName">Main Street</span><b id="railPct">0%</b></div>
     <div id="rail"><div id="railFill"></div><div id="railPips"></div></div>
+    <div id="objective"></div>
   </div>
   <div class="hud-tr">
     <div class="scorebox"><div id="score">$0</div><div id="mult">x1</div></div>
-    <button id="btnPause" class="iconbtn" aria-label="Pause"><span></span><span></span></button>
+    <button id="btnPause" class="iconbtn" aria-label="Pause"><i class="ic ic-pause"></i></button>
   </div>
-  <div id="bossBar" hidden><div id="bossName">Boiler Bill</div><div class="bossTrack"><div id="bossFill"></div></div></div>
+  <div id="bossBar" hidden><div class="bosshead"><i class="ic ic-skull"></i><span id="bossName">Boiler Bill</span></div><div class="bossTrack"><div id="bossFill"></div></div></div>
   <div id="callout" aria-live="polite"></div>
   <div id="hint"></div>
+  <div id="weapon" aria-label="Weapon and ammunition">
+    <div class="wcount"><b id="ammo">6</b><span id="ammoMax">/6</span></div>
+    <div class="wgun"><i id="wPic"></i><span id="wName">Six-Shooter</span></div>
+    <div id="ammoBar"><i id="ammoFill"></i></div>
+  </div>
   <div id="stick" aria-hidden="true"><div id="stickKnob"></div><span>AIM</span></div>
-  <button id="btnReload" class="padbtn" aria-label="Reload">RELOAD</button>
-  <button id="btnSwap" class="padbtn" aria-label="Switch gun" hidden><b>SWAP</b><span id="swapName"></span></button>
-  <button id="btnFire" class="padbtn" aria-label="Fire">FIRE</button>
+  <button id="btnReload" class="padbtn" aria-label="Reload"><i class="ic ic-reload"></i></button>
+  <button id="btnSwap" class="padbtn" aria-label="Switch gun" hidden><i class="ic ic-swap"></i><span id="swapName"></span></button>
+  <button id="btnFire" class="padbtn" aria-label="Fire"><i class="ic ic-bullet"></i></button>
 </div>
 
 <!-- Title -->
 <section id="title" class="screen show">
   <div class="title-card">
-    <p class="eyebrow">Arcade rail shooter · 2 campaigns · 12 stages</p>
-    <h1 class="logo"><span>Rivet</span><span>Gulch</span></h1>
+    <p class="eyebrow">Arcade rail shooter · 2 campaigns · 12 missions</p>
+    <h1 class="logo" aria-label="Rivet Gulch"><span class="logo-img" aria-hidden="true"></span></h1>
     <p class="tagline">Outlaw robots in the west, a mercenary cell in the harbor. Walk the line and clear them out.</p>
     <div class="menu">
-      <button id="btnPlay" class="btn primary">Play</button>
-      <button id="btnArmory" class="btn">Armory</button>
-      <button id="btnModels" class="btn">Models</button>
-      <button id="btnSettings" class="btn">Settings</button>
+      <button id="btnPlay" class="btn primary"><i class="ic ic-play"></i>Play</button>
+      <button id="btnArmory" class="btn"><i class="ic ic-crosshair"></i>Armory</button>
+      <button id="btnModels" class="btn"><i class="ic ic-crate"></i>Models</button>
+      <button id="btnSettings" class="btn"><i class="ic ic-gear"></i>Settings</button>
     </div>
     <p id="rotateHint" class="fine">Turn your phone sideways for a wider view.</p>
   </div>
@@ -62,18 +68,18 @@
 <!-- Stage select -->
 <section id="stages" class="screen">
   <header class="bar">
-    <button id="btnBackTitle" class="btn small">Back</button>
-    <h2 id="stagesTitle">Pick a bounty</h2>
+    <button id="btnBackTitle" class="btn small" aria-label="Back"><i class="ic ic-left"></i>Back</button>
+    <h2 id="stagesTitle">Select mission</h2>
     <div id="setTabs" class="seg" aria-label="Campaign"></div>
     <div id="totalStars" class="stars-total"></div>
-    <button id="btnArmoryStages" class="btn small cashbtn">Armory <b id="cashStages">$0</b></button>
+    <button id="btnArmoryStages" class="btn small cashbtn"><i class="ic ic-crosshair"></i>Armory <b id="cashStages">$0</b></button>
   </header>
   <div id="posterRow" class="posters"></div>
 </section>
 
 <!-- Stage result -->
 <section id="result" class="screen">
-  <div class="poster result-card">
+  <div class="panelcard result-card">
     <p class="eyebrow" id="resStage">Stage 1 · Main Street</p>
     <h2 id="resTitle">Bounty paid</h2>
     <div id="resBounty" class="bounty">$0</div>
@@ -82,9 +88,9 @@
     <div id="resStars" class="starlist"></div>
     <dl id="resStats" class="stats"></dl>
     <div class="menu row">
-      <button id="btnNext" class="btn primary">Next stage</button>
+      <button id="btnNext" class="btn primary">Next mission</button>
       <button id="btnAgain" class="btn">Play again</button>
-      <button id="btnStages" class="btn">Stages</button>
+      <button id="btnStages" class="btn">Missions</button>
     </div>
   </div>
 </section>
@@ -92,7 +98,7 @@
 <!-- Armory: buy guns, upgrade them, buy armor -->
 <section id="armory" class="screen">
   <header class="bar">
-    <button id="btnArmoryBack" class="btn small">Back</button>
+    <button id="btnArmoryBack" class="btn small" aria-label="Back"><i class="ic ic-left"></i>Back</button>
     <h2>Armory</h2>
     <div id="armoryTabs" class="seg" aria-label="Campaign"></div>
     <div id="armoryCash" class="wallet" aria-label="Cash">$0</div>
@@ -106,8 +112,8 @@
     <h2 id="pauseTitle">Paused</h2>
     <div class="menu row" id="pauseButtons">
       <button id="btnResume" class="btn primary">Resume</button>
-      <button id="btnRestart" class="btn">Restart stage</button>
-      <button id="btnQuit" class="btn">Stages</button>
+      <button id="btnRestart" class="btn">Restart</button>
+      <button id="btnQuit" class="btn">Missions</button>
     </div>
     <div class="settings">
       <div class="set"><span>Stick aiming</span>
@@ -137,7 +143,7 @@
 </section>
 
 <!-- Developer settings: for tuning the game, not for players -->
-<button id="btnDev" class="devbtn" aria-label="Developer settings">DEV</button>
+<button id="btnDev" class="devbtn" aria-label="Developer settings"><i class="ic ic-wrench"></i>DEV</button>
 <section id="dev" class="sheet">
   <div class="sheet-card wide dev-card">
     <header class="bar"><h2>Developer settings</h2><button id="devClose" class="btn small">Close</button></header>

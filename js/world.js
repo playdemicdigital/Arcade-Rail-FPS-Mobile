@@ -1,6 +1,6 @@
 // Renderer, the rail the player walks along, and the scenery for each stage.
 import * as THREE from '../vendor/three.module.min.js';
-import { Batch, TEX, makeTextures } from './build.js';
+import { Batch, TEX, makeTextures, surface, releaseSurfaces, photoOn } from './build.js';
 import { THEMES, CFG } from './config.js';
 import { TUNE } from './tune.js';
 import { rng, clamp, lerp, smooth, pick } from './util.js';
@@ -27,14 +27,16 @@ export function initWorld(canvas) {
   W.scene.add(W.camera);
 
   makeTextures();
-  W.mats.wood = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.planks });
+  W.mats.wood = new THREE.MeshLambertMaterial({ vertexColors: true, map: surface('wood') });
   W.mats.plain = new THREE.MeshLambertMaterial({ vertexColors: true });
   W.mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   W.mats.sign = new THREE.MeshLambertMaterial({ map: TEX.signs });
   W.mats.bldg = new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.windows, emissive: 0xffffff, emissiveMap: TEX.windowsLit, emissiveIntensity: 1 });
-  W.mats.ground = new THREE.MeshLambertMaterial({ map: TEX.dirt });
+  W.mats.ground = new THREE.MeshLambertMaterial({ map: surface('dirt') });
   W.mats.far = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   W.mats.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  W.mats.skyPhoto = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide });
+  W.mats.haze = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false, depthWrite: false, side: THREE.DoubleSide });
   W.mats.lantern = new THREE.PointsMaterial({ map: TEX.glow, size: 2.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true });
   W.mats.stars = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0xffffff, fog: false, depthWrite: false, transparent: true, opacity: 0.85 });
 
@@ -146,6 +148,28 @@ let B = null;       // { w: wood, p: plain, g: glow, s: signs, b: office blocks 
 const FR = new THREE.Matrix4();      // the frame that props are being placed in
 const frameAll = (x, y, z, ry) => { B.w.frame(x, y, z, ry); B.p.frame(x, y, z, ry); B.g.frame(x, y, z, ry); B.s.frame(x, y, z, ry); B.b.frame(x, y, z, ry); FR.makeRotationY(ry || 0).setPosition(x, y, z); };
 
+// ---------- photo-textured surfaces ----------
+// T(name) is a batch drawn with one of the photo textures (see build.js). It is framed whenever the plain batch is.
+const T = (name) => { if (GHOST) return NULLB; const b = B.x[name] || (B.x[name] = Object.assign(new Batch(), { gain: 1.18 })); b.hasFrame = B.p.hasFrame; return b; };
+function surfMat(name) {
+  const key = 's_' + name;
+  if (W.mats[key]) return W.mats[key];
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: surface(name) });
+  if (/^facade/.test(name)) { m.emissive.set(0xffffff); m.emissiveMap = surface(name + '_lit'); }
+  return (W.mats[key] = m);
+}
+// The ground of each kind of place: its texture and how many metres one repeat covers.
+const GROUND = { town: ['dirt', 5], mine: ['cavefloor', 4.5], canyon: ['sand', 6], port: ['portground', 7], city: ['asphalt', 6], garage: ['concfloor', 6], metro: ['metrofloor', 2.4] };
+const SURFSET = {
+  town: ['wood', 'dirt', 'hay', 'canvas'], mine: ['wood', 'cavefloor', 'caverock'], canyon: ['wood', 'sand', 'rock'], port: ['portground', 'metal'],
+  city: ['asphalt', 'pavement', 'shutter', 'concrete', 'facade1', 'facade1_lit', 'facade2', 'facade2_lit', 'facade3', 'facade3_lit'],
+  garage: ['concfloor', 'concrete'], metro: ['metrofloor', 'tiles', 'concrete'],
+};
+const placeOf = (th) => th.style || th.kind;
+// The photo textures a stage with this theme draws with, for loading them before it starts.
+export const stageSurfaces = (themeName) => { const th = THEMES[themeName]; return (SURFSET[placeOf(th)] || []).concat(th.skyTex ? ['sky_' + th.skyTex] : []); };
+const lighten = (hex, k) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), k);
+
 // ---------- model props ----------
 // Harbor City's props are Tripo models. Each prop below asks for one with put(); when its models are not loaded, put()
 // returns null and the simple shapes are drawn instead. The copies are gathered here and drawn as instanced meshes.
@@ -225,7 +249,7 @@ function barrel(R, x, z, tint) {
   B.w.add('cyl', 0.72, 0.95, 0.72, x, 0.475, z, tint || pick(WOOD, R), { seg: 9, tex: 1.2 });
   B.p.add('cyl', 0.76, 0.05, 0.76, x, 0.22, z, '#3a3a40', { seg: 9 }).add('cyl', 0.76, 0.05, 0.76, x, 0.74, z, '#3a3a40', { seg: 9 });
 }
-function rock(R, x, y, z, sx, sy, sz, cols) { B.p.add(R() < 0.5 ? 'dod' : 'ico', sx, sy, sz, x, y, z, pick(cols, R), { ry: R() * 6, rx: R() * 0.5, shade: 0.8 + R() * 0.35 }); }
+function rock(R, x, y, z, sx, sy, sz, cols) { T(W.theme.kind === 'mine' ? 'caverock' : 'rock').add(R() < 0.5 ? 'dod' : 'ico', sx, sy, sz, x, y, z, pick(cols, R), { tex: 4.5, ry: R() * 6, rx: R() * 0.5, shade: 0.8 + R() * 0.35 }); }
 function cactus(R, x, z) {
   const h = 2.2 + R() * 1.6, c = '#4f7a4a';
   B.p.add('cyl', 0.42, h, 0.42, x, h / 2, z, c, { seg: 7 });
@@ -250,7 +274,7 @@ function coverProp(kind, tall, R, x, z, ry, th) {
     if (tall) {
       if (t === 0) {            // covered wagon
         B.w.add('box', 2.3, 0.5, 1.2, 0, 0.95, 0, pick(WOOD, R)).add('box', 2.3, 0.7, 0.08, 0, 1.4, 0.56, pick(WOOD, R));
-        B.p.add('cyl', 1.3, 1.25, 2.2, 0, 1.75, 0, '#e3d6b8', { rz: H, seg: 8 });
+        T('canvas').add('cyl', 1.3, 1.25, 2.2, 0, 1.75, 0, '#e3d6b8', { rz: H, seg: 8, tex: 1.4 });
         for (const wx of [-0.8, 0.8]) B.p.add('cyl', 1.0, 0.12, 1.0, wx, 0.5, 0.66, '#3a2a20', { rx: H, seg: 10 });
       } else if (t === 1) { crate(R, -0.4, 0, 1.15); crate(R, 0.72, 0.05, 1.0); crate(R, 0.1, 0, 1.0, 1.15); crate(R, -0.6, 0.05, 0.6, 1.15); }
       else { B.w.add('box', 1.5, 2.3, 1.3, 0, 1.15, 0, pick(WOOD, R)).add('box', 1.7, 0.12, 1.5, 0, 2.36, 0, '#5a4030', { rx: 0.12 }); B.p.add('box', 0.7, 1.7, 0.06, 0, 0.95, 0.66, '#3a2a20'); }
@@ -258,7 +282,7 @@ function coverProp(kind, tall, R, x, z, ry, th) {
     } else {
       if (t === 0) { crate(R, -0.45, 0, 1.1); barrel(R, 0.62, 0.05); }
       else if (t === 1) { B.w.add('box', 2.0, 0.7, 0.8, 0, 0.6, 0, pick(WOOD, R)); B.p.add('box', 1.8, 0.1, 0.6, 0, 0.92, 0, '#4a8fa0'); B.w.add('box', 0.14, 0.5, 0.8, -0.8, 0.25, 0, '#5a4030').add('box', 0.14, 0.5, 0.8, 0.8, 0.25, 0, '#5a4030'); }
-      else { B.p.add('box', 1.5, 0.58, 0.8, -0.1, 0.29, 0, '#d2b25a', { shade: 0.95 }).add('box', 1.4, 0.56, 0.8, 0.1, 0.86, 0, '#c9a84f', { ry: 0.12 }); }
+      else { const hay = photoOn() ? ['#fff4dc', '#f2e4c4'] : ['#d2b25a', '#c9a84f']; T('hay').add('box', 1.5, 0.58, 0.8, -0.1, 0.29, 0, hay[0], { shade: 0.95, tex: 1.3 }).add('box', 1.4, 0.56, 0.8, 0.1, 0.86, 0, hay[1], { ry: 0.12, tex: 1.3 }); }
       addCol(x, 0.55, z, 1.0, 0.58, 0.5, ry);
     }
   } else if (kind === 'mine') {
@@ -392,7 +416,7 @@ function genMine(L, R, th, glows) {
   for (let s = -16; s < L.end + 30; s += 3.4) {
     const wh = L.wallHalf(s), p = W.at(s, 0, 0, _a), ry = W.ryAt(s);
     B.p.frame(p.x, 0, p.z, ry);
-    B.p.add('dod', 5.5, 2.6, wh * 2 + 7, 0, 6.5 + R() * 0.5, 0, pick(th.rock, R), { ry: R() * 0.3, shade: 0.55 + R() * 0.2 });
+    T('caverock').add('dod', 5.5, 2.6, wh * 2 + 7, 0, 6.5 + R() * 0.5, 0, pick(th.rock, R), { tex: 4.5, ry: R() * 0.3, shade: 0.55 + R() * 0.2 });
     B.p.add('box', 4, 12, 1.5, 0, 4, wh + 4.4, dark).add('box', 4, 12, 1.5, 0, 4, -(wh + 4.4), dark).add('box', 4, 1, wh * 2 + 10, 0, 8.2, 0, dark);
     B.p.noFrame();
     addCol(...W.at(s, wh + 2.4, 3, _b).toArray(), 1.8, 4, 1.4, ry);
@@ -474,6 +498,7 @@ function genCanyon(L, R, th, glows) {
 const CONT = ['#a8432f', '#2f5f8a', '#3f7a4a', '#c8792a', '#8a8f96', '#b33a3a', '#2a6a70', '#d0c8b0'];
 const CARS = ['#b03a34', '#2f5f8a', '#d8d4c8', '#2a2c30', '#7a8088', '#3f7a4a', '#c8a02a'];
 const CONC = '#b4b1a8';
+const SHUT = ['#b8bcc2', '#9aa3ad', '#8d99a6', '#a8a08e', '#7f8a80', '#a3927f'];
 
 // A shipping container. Its long side runs along the frame's X.
 function container(R, x, y, z, ry, col) {
@@ -617,8 +642,9 @@ function genPort(L, R, th, glows) {
   for (let i = 0; i < 4; i++) {                                 // gantry cranes far off
     const sc = 10 + R() * L.end, p = W.at(sc, (i % 2 ? 1 : -1) * (40 + R() * 30), 0, _a), c = pick(['#c8572a', '#2f6f8f', '#c8a02a'], R);
     frameAll(p.x, 0, p.z, W.ryAt(sc) + H);
-    for (const px of [-9, 9]) for (const pz of [-6, 6]) B.p.add('box', 1.2, 34, 1.2, px, 17, pz, c);
-    B.p.add('box', 42, 2.4, 3, 5, 35, 0, c).add('box', 3, 3, 3, 2, 32.5, 0, '#2a2c30').add('box', 20, 1.2, 14, 0, 22, 0, c, { shade: 0.8 });
+    for (const px of [-9, 9]) for (const pz of [-6, 6]) T('metal').add('box', 1.2, 34, 1.2, px, 17, pz, c, { tex: 5 });
+    T('metal').add('box', 42, 2.4, 3, 5, 35, 0, c, { tex: 5 }).add('box', 20, 1.2, 14, 0, 22, 0, c, { shade: 0.8, tex: 5 });
+    B.p.add('box', 3, 3, 3, 2, 32.5, 0, '#2a2c30');
   }
 }
 
@@ -629,12 +655,22 @@ function genCity(L, R, th, glows) {
   for (const side of [-1, 1]) {
     let s = -28;
     while (s < L.end + 44) {
-      const w = 12 + R() * 10, depth = 12 + R() * 6, h = 13 + R() * 26, gap = R() < 0.15 ? 4 + R() * 2 : 0.3;
+      // Sizes are whole numbers of the 3 m window bay, so the window grid of a building front meets its corners cleanly.
+      const w = Math.round((12 + R() * 10) / 3) * 3, depth = Math.round((12 + R() * 6) / 3) * 3, h = Math.round((13 + R() * 26) / 3) * 3, gap = R() < 0.15 ? 4 + R() * 2 : 0.3;
       const sc = s + w / 2, ry0 = W.ryAt(sc), ry = side < 0 ? ry0 : ry0 + PI, fz = depth / 2;
       const p = W.at(sc, side * (half + depth / 2), 0, _a);
       frameAll(p.x, 0, p.z, ry);
-      B.b.add('box', w, h, depth, 0, h / 2, 0, pick(TINT, R), { tex: 24, shade: 0.8 + R() * 0.35 });
-      B.p.add('box', w - 0.6, 3.1, 0.3, 0, 1.6, fz + 0.05, '#1a2029').add('box', w, 0.3, 0.5, 0, 3.3, fz + 0.1, '#3a3f46');
+      const wall = pick(TINT, R), sh = 0.8 + R() * 0.35, kind = 1 + ((RV() * 3) | 0);
+      // A photo front has its own colour, so its paint is pulled most of the way to white; the drawn stand-in keeps the old greys.
+      T('facade' + kind).add('box', w, h, depth, 0, h / 2, 0, photoOn() ? lighten(wall, 0.72) : wall, { tex: 12, shade: photoOn() ? 0.86 + (sh - 0.8) * 0.5 : sh });
+      // Street level: a bay every 3 m between concrete piers, each a rolled-down shutter or a dark shop window.
+      for (let k = 0; k * 3 < w - 0.1; k++) {
+        const bx = -w / 2 + 1.5 + k * 3;
+        if (RV() < 0.62) T('shutter').add('box', 2.62, 2.75, 0.3, bx, 1.5, fz + 0.05, pick(SHUT, RV), { tex: 2.4, shade: 0.85 + RV() * 0.2 });
+        else { B.p.add('box', 2.62, 2.75, 0.3, bx, 1.5, fz + 0.05, '#10151c'); if (th.lit && RV() < 0.45) B.g.add('box', 2.3, 1.5, 0.06, bx, 1.55, fz + 0.2, pick(['#ffe2a8', '#cfe6ff', '#ffd0a0'], RV), { shade: 0.32 + RV() * 0.2 }); }
+      }
+      for (let k = 0; k * 3 <= w + 0.1; k++) T('concrete').add('box', 0.42, 3.1, 0.42, -w / 2 + k * 3, 1.55, fz + 0.02, '#8a8d92', { tex: 2.5 });
+      B.p.add('box', w, 0.3, 0.5, 0, 3.3, fz + 0.1, '#3a3f46');
       if (R() < 0.7) B.p.add('box', w * 0.55, 0.16, 1.5, (R() - 0.5) * w * 0.3, 3.0, fz + 0.75, pick(['#b33a3a', '#2f6f8f', '#3f7a4a', '#c8a02a'], R), { rx: 0.2 });
       if (th.lit && R() < 0.7) B.g.add('box', w * (0.25 + R() * 0.3), 0.6, 0.12, (R() - 0.5) * w * 0.3, 3.95, fz + 0.14, pick(['#ff5a6a', '#5ad0ff', '#ffd35a', '#8aff9a', '#ff9a3a'], R));
       if (th.lit && R() < 0.5) B.g.add('box', 2.2, 2.0, 0.08, (R() - 0.5) * (w - 3), 1.7, fz + 0.22, '#ffe2a8', { shade: 0.6 });
@@ -645,7 +681,7 @@ function genCity(L, R, th, glows) {
     for (let s2 = -24; s2 < L.end + 38; s2 += 2) {               // pavement
       const p = W.at(s2 + 1, side * (half - 1.1), 0, _a);
       frameAll(p.x, 0, p.z, W.ryAt(s2 + 1));
-      B.p.add('box', 2.06, 0.16, 2.2, 0, 0.08, 0, '#8d8f94', { shade: 0.9 + R() * 0.14 });
+      T('pavement').add('box', 2.06, 0.16, 2.2, 0, 0.08, 0, '#9a9ca1', { shade: 0.9 + R() * 0.14, tex: 2 });
     }
     for (let s2 = -8; s2 < L.end + 28; s2 += 7 + R() * 9) {      // parked cars
       const ry = W.ryAt(s2) + (side > 0 ? PI : 0), p = W.at(s2, side * (half - 3.25), 0, _a);
@@ -671,18 +707,18 @@ function genIndoor(L, R, th, glows) {
     const wh = L.wallHalf(s + 1.5), p = W.at(s + 1.5, 0, 0, _a), ry = W.ryAt(s + 1.5);
     frameAll(p.x, 0, p.z, ry);
     for (const side of [-1, 1]) {
-      B.p.add('box', 3.25, H0, 0.7, 0, H0 / 2, side * (wh + 0.35), pick(th.wall, R), { shade: 0.88 + R() * 0.2 });
+      T(metro ? 'tiles' : 'concrete').add('box', 3.25, H0, 0.7, 0, H0 / 2, side * (wh + 0.35), pick(th.wall, R), { shade: 0.88 + R() * 0.2, tex: metro ? 1.5 : 3 });
       B.p.add('box', 3.25, 0.3, 0.74, 0, 1.3, side * (wh + 0.34), th.stripe);
       if (metro) B.p.add('box', 3.25, 0.9, 0.74, 0, 0.45, side * (wh + 0.34), '#3a4654');
       addCol(...W.at(s + 1.5, side * (wh + 0.35), H0 / 2, _b).toArray(), 1.65, H0 / 2, 0.4, ry);
     }
-    B.p.add('box', 3.25, 0.5, wh * 2 + 2, 0, H0 + 0.25, 0, '#4a4d52', { shade: 0.75 + R() * 0.2 });
+    T('concrete').add('box', 3.25, 0.5, wh * 2 + 2, 0, H0 + 0.25, 0, '#4a4d52', { shade: 0.75 + R() * 0.2, tex: 4 });
   }
   for (let s = -12, k = 0; s < L.end + 28; s += 6, k++) {       // beams, pillars, strip lights and pipes
     const wh = L.wallHalf(s), p = W.at(s, 0, 0, _a), ry = W.ryAt(s);
     frameAll(p.x, 0, p.z, ry);
-    B.p.add('box', 0.5, 0.45, wh * 2, 0, H0 - 0.22, 0, '#5a5d62');
-    for (const side of [-1, 1]) B.p.add('box', 0.6, H0, 0.6, 0, H0 / 2, side * (wh - 0.3), '#8a8d92').add('box', 0.64, 0.9, 0.64, 0, 0.45, side * (wh - 0.3), th.stripe);
+    T('concrete').add('box', 0.5, 0.45, wh * 2, 0, H0 - 0.22, 0, '#5a5d62', { tex: 3 });
+    for (const side of [-1, 1]) { T('concrete').add('box', 0.6, H0, 0.6, 0, H0 / 2, side * (wh - 0.3), '#8a8d92', { tex: 2.5 }); B.p.add('box', 0.64, 0.9, 0.64, 0, 0.45, side * (wh - 0.3), th.stripe); }
     const lz = (k % 2 ? 1 : -1) * Math.min(2.6, wh * 0.4), q = W.at(s, lz, H0 - 0.6, _b);
     B.g.add('box', 0.22, 0.1, 2.4, 0, H0 - 0.5, lz, '#f2f6ff');
     glows.push(q.x, q.y, q.z, 0.72, 0.8, 1.0);
@@ -732,6 +768,34 @@ function buildSky(th, g) {
   dome.renderOrder = -10; dome.frustumCulled = false;
   const follow = new THREE.Group();
   follow.add(dome);
+  if (th.skyTex) {
+    // A photographed sky wrapped round the horizon. The picture spans half the circle and is mirrored for the other half, centred on
+    // where the sun or moon sits. It fades into the painted dome overhead, and a band of haze in the fog colour joins it to the ground.
+    const ring = (e0, e1, rows, rgb, alpha) => {
+      const segs = 48, p = [], u = [], c = [], idx = [];
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows, e = e0 + (e1 - e0) * t, a1 = alpha(t);
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * PI * 2;
+          p.push(Math.cos(e) * Math.cos(a) * 690, Math.sin(e) * 690, Math.cos(e) * Math.sin(a) * 690);
+          u.push((i / segs) * 2, t); c.push(rgb.r, rgb.g, rgb.b, a1);
+        }
+      }
+      for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) { const k = j * (segs + 1) + i; idx.push(k, k + 1, k + segs + 1, k + 1, k + segs + 2, k + segs + 1); }
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+      bg.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); bg.setIndex(idx);
+      return bg;
+    };
+    const gain = th.skyGain || 1;
+    W.mats.skyPhoto.map = surface('sky_' + th.skyTex);
+    const band = new THREE.Mesh(ring(-0.07, 1.13, 10, new THREE.Color(gain, gain, gain), (t) => 1 - smooth((t - 0.6) / 0.4)), W.mats.skyPhoto);
+    const o = th.orb ? th.orb[1] : [0, 0, -1];
+    band.rotation.y = Math.atan2(o[0], o[2]); band.renderOrder = -9.8; band.frustumCulled = false;
+    const haze = new THREE.Mesh(ring(-0.07, 0.16, 4, new THREE.Color(th.fog[0]), (t) => 0.95 * (1 - smooth(t))), W.mats.haze);
+    haze.renderOrder = -9.7; haze.frustumCulled = false;
+    follow.add(band, haze);
+  }
   if (th.orb) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: th.orb[0], fog: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }));
     sp.position.fromArray(th.orb[1]).normalize().multiplyScalar(600); sp.scale.setScalar(th.orb[2] * 2); sp.renderOrder = -9;
@@ -749,7 +813,7 @@ function buildSky(th, g) {
     const m = b.mesh(W.mats.far); m.renderOrder = -7; m.frustumCulled = false;
     follow.add(m);
   }
-  if (th.stars) {
+  if (th.stars && !(th.skyTex && photoOn())) {          // a photographed night sky has its own stars
     const R = rng(5), p = [];
     for (let i = 0; i < 420; i++) { const a = R() * PI * 2, y = 0.08 + R() * 0.9, r = Math.sqrt(1 - y * y); p.push(Math.cos(a) * r * 650, y * 650, Math.sin(a) * r * 650); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -777,11 +841,12 @@ export function buildLevel(def) {
   const lastS = CFG.firstStop + (n - 1) * CFG.stopGap;
   buildRail(def.turns, lastS + 4);
   const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind });
-  B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch() };
+  B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch(), x: {} };
   const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor';
   INST = modern && TUNE.propModels ? {} : null; RV = rng(def.seed * 131 + 7); GHOST = 0; W.propStats = null;
   if (!INST) releaseScene(new Set());
   W.mats.bldg.emissiveIntensity = th.stars ? 1 : 0.55;
+  for (const n of ['facade1', 'facade2', 'facade3']) surfMat(n).emissiveIntensity = th.stars ? 1 : 0.55;
   const glows = [];
 
   // Lights and air.
@@ -894,7 +959,9 @@ export function buildLevel(def) {
   const gw = maxX - minX + 1400, gd = maxZ - minZ + 1400;
   const gg = new THREE.PlaneGeometry(gw, gd);
   const uv = gg.attributes.uv;
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * gw) / 7, (uv.getY(k) * gd) / 7);
+  const gt = GROUND[placeOf(th)];
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * gw) / gt[1], (uv.getY(k) * gd) / gt[1]);
+  W.mats.ground.map = surface(gt[0]);
   const ground = new THREE.Mesh(gg, W.mats.ground);
   W.mats.ground.color.set(th.ground);
   ground.rotation.x = -H; ground.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
@@ -905,6 +972,8 @@ export function buildLevel(def) {
   if (!B.g.empty) g.add(B.g.mesh(W.mats.glow));
   if (!B.s.empty) g.add(B.s.mesh(W.mats.sign));
   if (!B.b.empty) g.add(B.b.mesh(W.mats.bldg));
+  for (const n of Object.keys(B.x)) if (!B.x[n].empty) g.add(B.x[n].mesh(surfMat(n)));
+  releaseSurfaces(new Set(stageSurfaces(def.theme)));
   if (glows.length) {
     const p = [], c = [];
     for (let k = 0; k < glows.length; k += 6) { p.push(glows[k], glows[k + 1], glows[k + 2]); c.push(glows[k + 3], glows[k + 4], glows[k + 5]); }

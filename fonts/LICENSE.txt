@@ -2,3 +2,4 @@ Rye and Saira Condensed are licensed under the SIL Open Font License 1.1 (https:
 Rye: Copyright (c) 2011 Sorkin Type Co, with Reserved Font Name "Rye".
 Saira Condensed: Copyright 2016 The Saira Project Authors, with Reserved Font Name "Saira".
 Font files from the Fontsource project.
+Saira Stencil One: Copyright 2016 The Saira Project Authors (https://github.com/Omnibus-Type/Saira), with Reserved Font Name "Saira". SIL Open Font License 1.1. Font file from Google Fonts.

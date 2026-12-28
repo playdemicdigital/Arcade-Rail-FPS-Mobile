@@ -29,7 +29,7 @@ function unit(kind, seg) {
 }
 
 export class Batch {
-  constructor() { this.p = []; this.c = []; this.u = []; this.hasFrame = false; }
+  constructor() { this.p = []; this.c = []; this.u = []; this.hasFrame = false; this.gain = 1; }       // gain: brightens every colour, for textures darker than white
 
   // Following shapes are placed relative to this point and heading.
   frame(x, y, z, ry) { _f.makeRotationY(ry || 0).setPosition(x, y, z); this.hasFrame = true; return this; }
@@ -44,6 +44,7 @@ export class Batch {
     if (this.hasFrame) _m.premultiply(_f);
     _c.set(color);
     if (o && o.shade != null) _c.multiplyScalar(o.shade);
+    if (this.gain !== 1) _c.multiplyScalar(this.gain);
     const pos = g.attributes.position, uv = g.attributes.uv;
     const T = (o && o.tex) || 2;
     const isBox = kind === 'box';
@@ -112,10 +113,10 @@ function canvasTex(w, h, draw, repeat) {
 let seed = 7;
 const r01 = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-export const TEX = {};
-export function makeTextures() {
+// Drawings shared by the painted textures and by the stand-ins for the photo textures.
+const DRAW = {
   // Light planks. Multiplied by the vertex colour, so one texture serves every paint job.
-  TEX.planks = canvasTex(256, 256, (g, w, h) => {
+  planks: (g, w, h) => {
     for (let y = 0; y < h; y += 32) {
       const v = 205 + ((r01() * 50) | 0);
       g.fillStyle = `rgb(${v},${v},${v})`;
@@ -129,10 +130,9 @@ export function makeTextures() {
       g.fillStyle = 'rgba(0,0,0,0.55)';
       g.fillRect(seam + 6, y + 8, 3, 3); g.fillRect(seam + 6, y + 22, 3, 3);
     }
-  }, true);
-
+  },
   // Dusty ground, tinted per stage.
-  TEX.dirt = canvasTex(512, 512, (g, w, h) => {
+  dirt: (g, w, h) => {
     g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 2600; i++) {
       const v = 150 + ((r01() * 105) | 0), s = 1 + r01() * 3;
@@ -151,7 +151,26 @@ export function makeTextures() {
       for (let k = 0; k < 5; k++) { x += (r01() - 0.5) * 60; y += (r01() - 0.5) * 60; g.lineTo(x, y); }
       g.stroke();
     }
-  }, true);
+  },
+  // Office-block front, four windows by four floors; lit says which windows glow (null draws the wall).
+  windows(g, w, h, n, lit) {
+    const c = w / n;
+    g.fillStyle = lit ? '#000' : '#c4c4c4'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < n * n; i++) {
+      const x = (i % n) * c, y = ((i / n) | 0) * c;
+      if (lit) { if (lit[i]) { g.fillStyle = lit[i]; g.fillRect(x + c * 0.19, y + c * 0.19, c * 0.62, c * 0.6); } continue; }
+      g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(x, y + c * 0.9, c, c * 0.1);
+      g.fillStyle = '#2c333d'; g.fillRect(x + c * 0.19, y + c * 0.19, c * 0.62, c * 0.6);
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + c * 0.19, y + c * 0.19, c * 0.62, c * 0.1);
+    }
+  },
+};
+
+
+export const TEX = {};
+export function makeTextures() {
+  TEX.planks = canvasTex(256, 256, DRAW.planks, true);
+  TEX.dirt = canvasTex(512, 512, DRAW.dirt, true);
 
   const radial = (stops) => (g, w) => {
     const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
@@ -200,19 +219,126 @@ export function makeTextures() {
 
   // Shop signs: 2 columns by 4 rows.
   TEX.signNames = ['SALOON', 'BANK', 'OIL & PARTS', 'SHERIFF', 'GENERAL STORE', 'HOTEL', 'ASSAY OFFICE', 'BLACKSMITH'];
-  TEX.signs = canvasTex(1024, 512, (g) => {
-    TEX.signNames.forEach((name, i) => {
-      const x = (i % 2) * 512, y = ((i / 2) | 0) * 128;
-      g.fillStyle = ['#ead9b0', '#e3c98f', '#d9d2c0', '#efe2c4'][i % 4]; g.fillRect(x, y, 512, 128);
-      g.strokeStyle = '#3a1d16'; g.lineWidth = 8; g.strokeRect(x + 8, y + 8, 496, 112);
-      g.lineWidth = 2; g.strokeRect(x + 18, y + 18, 476, 92);
-      g.fillStyle = i % 3 === 1 ? '#7a1f1a' : '#2a1512';
-      let size = 70;
-      g.font = `${size}px Rye, Georgia, serif`;
-      while (g.measureText(name).width > 440 && size > 30) { size -= 4; g.font = `${size}px Rye, Georgia, serif`; }
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(name, x + 256, y + 68);
-    });
-  });
+  TEX.signs = canvasTex(1024, 512, (g) => drawSigns(g, null));
   TEX.signRect = (i) => [(i % 2) * 0.5, 1 - (((i / 2) | 0) + 1) * 0.25, 0.5, 0.25];
 }
+
+// Shop signs: 2 columns by 4 rows. With a board picture they are painted on weathered wood; without, on flat colour.
+function drawSigns(g, board) {
+  TEX.signNames.forEach((name, i) => {
+    const x = (i % 2) * 512, y = ((i / 2) | 0) * 128;
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = ['#ead9b0', '#e3c98f', '#d9d2c0', '#efe2c4'][i % 4]; g.fillRect(x, y, 512, 128);
+    if (board) {              // a different strip of the board for each sign, multiplied over its paint colour
+      const sy = ((i * 173) % 5) * (board.height / 8), sx = ((i * 97) % 3) * (board.width / 8);
+      g.globalCompositeOperation = 'multiply';
+      g.drawImage(board, sx, sy, board.width * 0.74, board.height * 0.185, x, y, 512, 128);
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.globalAlpha = board ? 0.82 : 1;
+    g.strokeStyle = '#3a1d16'; g.lineWidth = 8; g.strokeRect(x + 8, y + 8, 496, 112);
+    g.lineWidth = 2; g.strokeRect(x + 18, y + 18, 476, 92);
+    g.fillStyle = i % 3 === 1 ? '#7a1f1a' : '#2a1512';
+    let size = 70;
+    g.font = `${size}px Rye, Georgia, serif`;
+    while (g.measureText(name).width > 440 && size > 30) { size -= 4; g.font = `${size}px Rye, Georgia, serif`; }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(name, x + 256, y + 68);
+    g.globalAlpha = 1;
+  });
+}
+let signBoard = null, signWant = false;
+function paintSigns() {
+  if (!TEX.signs) return;
+  drawSigns(TEX.signs.image.getContext('2d'), photo && signBoard ? signBoard : null);
+  TEX.signs.needsUpdate = true;
+}
+// The weathered board the western shop signs are painted on.
+export function loadSignBoard() {
+  if (signWant) return Promise.resolve(!!signBoard);
+  signWant = true;
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => { signBoard = im; const go = () => { paintSigns(); res(true); }; (document.fonts && document.fonts.load ? document.fonts.load("40px Rye").then(go, go) : go()); };
+    im.onerror = () => { signWant = false; res(false); };
+    im.src = 'tex/signboard.webp';
+  });
+}
+
+// ---------- photo textures ----------
+// Surfaces made with an image generator (Higgsfield) and kept in tex/. Each has a stand-in drawn here, so a stage looks the way
+// it used to until its images arrive, and whenever realistic textures are switched off. A surface is one texture object for the
+// whole game; its picture is swapped in place, so nothing has to be rebuilt when one loads.
+//   wrap: r repeats, m repeats mirrored (planks, tiles, building fronts: no seam whatever the picture)
+//   then how much of a repeat one unit of UV covers (the lit-window maps hold two by two repeats)
+export const SURFACES = {
+  dirt: ['r'], sand: ['r'], cavefloor: ['r'], asphalt: ['r'], portground: ['r'], concfloor: ['r'], metrofloor: ['m'], pavement: ['m'],
+  wood: ['m'], rock: ['r'], caverock: ['r'], concrete: ['r'], tiles: ['m'], shutter: ['m'], metal: ['r'], hay: ['r'], canvas: ['r'],
+  facade1: ['m'], facade2: ['m'], facade3: ['m'], facade1_lit: ['r', 0.5], facade2_lit: ['r', 0.5], facade3_lit: ['r', 0.5],
+  // skies: mirrored round the horizon, not repeated upward; their stand-in is see-through, which leaves the painted sky showing
+  sky_sunset: ['k'], sky_dusk: ['k'], sky_night: ['k'], sky_dawn: ['k'], sky_city: ['k'],
+};
+const GROUNDS = { dirt: 1, sand: 1, cavefloor: 1, asphalt: 1, portground: 1, concfloor: 1, metrofloor: 1 };
+const SURF = {};
+let photo = true;
+
+function standIn(name) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  if (name === 'wood') { c.width = c.height = 256; seed = 7; DRAW.planks(g, 256, 256); }
+  else if (GROUNDS[name]) { c.width = c.height = 256; seed = 11; g.scale(0.5, 0.5); DRAW.dirt(g, 512, 512); }
+  else if (/^facade\d$/.test(name)) { c.width = c.height = 128; DRAW.windows(g, 128, 128, 4, null); }
+  else if (/_lit$/.test(name)) {
+    c.width = c.height = 128; seed = 23 + name.charCodeAt(6);
+    const lit = []; for (let i = 0; i < 64; i++) lit.push(r01() < 0.3 ? (r01() < 0.75 ? '#ffd9a0' : '#cfe6ff') : null);
+    DRAW.windows(g, 128, 128, 8, lit);
+  }
+  else if (/^sky_/.test(name)) { c.width = c.height = 4; }
+  else { c.width = c.height = 4; g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 4, 4); }      // as bright as the photos are on average, so colours match either way
+  return c;
+}
+
+export function surface(name) {
+  let s = SURF[name];
+  if (!s) {
+    const def = SURFACES[name];
+    if (!def) throw new Error('unknown surface ' + name);
+    const stand = standIn(name);
+    const tex = new THREE.CanvasTexture(stand);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = def[0] === 'r' ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping;
+    if (def[0] === 'k') tex.wrapT = THREE.ClampToEdgeWrapping; else tex.anisotropy = 4;
+    if (def[1]) tex.repeat.set(def[1], def[1]);
+    s = SURF[name] = { tex, stand, img: null, p: null };
+  }
+  return s.tex;
+}
+// A texture cannot change size once it is on the graphics card, so it is let go first and sent again with the new picture.
+function show(s, image) { if (s.tex.image === image) return; s.tex.dispose(); s.tex.image = image; s.tex.needsUpdate = true; }
+
+// Fetch the pictures for these surfaces. Resolves when all have arrived or failed; a failure keeps the stand-in and is tried again next time.
+export function loadSurfaces(names, onProgress) {
+  let done = 0;
+  return Promise.all(names.map((n) => {
+    surface(n);
+    const s = SURF[n];
+    if (!s.p) {
+      s.p = new Promise((res) => {
+        const im = new Image();
+        im.onload = () => { s.img = im; if (photo) show(s, im); res(true); };
+        im.onerror = () => { s.p = null; res(false); };
+        im.src = 'tex/' + n + '.webp';
+      });
+    }
+    return s.p.then((ok) => { done++; if (onProgress) onProgress(done, names.length); return ok; });
+  }));
+}
+// Realistic textures on or off (the developer panel). Off shows the stand-ins.
+export function setPhoto(on) { photo = !!on; for (const s of Object.values(SURF)) show(s, photo && s.img ? s.img : s.stand); paintSigns(); }
+export const photoOn = () => photo;
+export const surfaceReady = (name) => !!(SURF[name] && SURF[name].img);
+// Let go of the pictures a stage does not use, so only a handful are held at a time.
+export function releaseSurfaces(keep) {
+  for (const [n, s] of Object.entries(SURF)) if (!keep.has(n) && (s.img || s.p)) { s.img = null; s.p = null; show(s, s.stand); }
+}
+export const SURFACE_FILES = Object.keys(SURFACES).map((n) => 'tex/' + n + '.webp').concat('tex/signboard.webp');

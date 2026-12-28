@@ -2,7 +2,8 @@
 import { LEVELS, CFG, SETS, WEAPONS, SHOP, THEMES, stageNo, SET_ORDER } from './config.js';
 import { TUNE, loadTune } from './tune.js';
 import { G } from './ctx.js';
-import { W, initWorld, resizeWorld, buildLevel, renderWorld, setTorch } from './world.js';
+import { W, initWorld, resizeWorld, buildLevel, renderWorld, setTorch, stageSurfaces } from './world.js';
+import { loadSurfaces, loadSignBoard, setPhoto, SURFACE_FILES } from './build.js';
 import { FX } from './fx.js';
 import { E, resetEntities, spawnEnemy, spawnTarget, updateEntities, enemiesLeft, damage } from './entities.js';
 import { P, initPlayer, resetPlayer, updateCamera, updateAim, updateWeapon, hurt, setWeapon, drawGun } from './player.js';
@@ -13,7 +14,7 @@ import { UI, initUI, toast, showError } from './ui.js';
 import { initDev } from './dev.js';
 import { save, loadSave, writeSave, glbAll } from './store.js';
 import { Audio, sfx, music } from './audio.js';
-import { loadSet, loadArea, setCustom, customInfo, makeModel, SLOT, warmSet } from './models.js';
+import { loadSet, loadArea, setCustom, customInfo, makeModel, SLOT, warmSet, warmFiles } from './models.js';
 import { clamp, lerp, money, rand } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,7 +86,7 @@ function startStage(idx) {
   UI.show(null); UI.sheetClose(); showHud(true);
   G.mode = 'play'; setPhase('intro'); devHeld = false;
   resetInput(); input.enabled = true;
-  callout(G.def.name, 2.0, `Stage ${stageNo(idx) + 1}`);
+  callout(G.def.name, 2.0, `Mission ${String(stageNo(idx) + 1).padStart(2, '0')}`);
   music.style(G.set.music); music.play('ride');
   if (stageNo(idx) === 0) hint(input.touched || 'ontouchstart' in window ? 'Left thumb aims · right thumb fires' : 'Move the mouse to aim · click to fire', 6);
 }
@@ -99,12 +100,18 @@ async function playStage(idx) {
   try {
     let shown = false;
     const timer = setTimeout(() => { shown = true; toast('Loading models…', 30); }, 250);
-    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }).then(() => loadArea(areaOf(idx), (d, t) => { if (shown) toast(`Loading scenery ${d}/${t}…`, 30); })), new Promise((r) => setTimeout(r, 30000))]);
+    const textures = loadTextures(idx);          // fetched alongside the models
+    await Promise.race([ensureSet(set, (d, t) => { if (shown) toast(`Loading models ${d}/${t}…`, 30); }).then(() => loadArea(areaOf(idx), (d, t) => { if (shown) toast(`Loading scenery ${d}/${t}…`, 30); })).then(() => textures), new Promise((r) => setTimeout(r, 30000))]);
     clearTimeout(timer);
     if (shown) toast('Ready.', 0.6);
   } catch (e) { console.warn(e); }
   starting = false;
   startStage(idx);
+}
+// The photo textures for a stage's kind of place. A picture that fails leaves the drawn stand-in.
+function loadTextures(idx) {
+  const th = LEVELS[idx].theme;
+  return Promise.all([loadSurfaces(stageSurfaces(th)), THEMES[th].kind === 'town' ? loadSignBoard() : null]).catch(() => {});
 }
 async function ensureSet(set, onProgress) {
   await loadSet(set, onProgress);
@@ -261,6 +268,7 @@ const dev = {
     if (key === 'unlockAll' && UI.open === 'stages') UI.show('stages');
     if (key === 'magSize') setWeapon(P.weapon);
     if (key === 'torchOn' || key === 'torchAll' || key === 'torchDim') setTorch(G.mode === 'title');
+    if (key === 'photoTex') setPhoto(TUNE.photoTex);
     if ((key === 'ownAll' || key === 'priceMul') && UI.open === 'armory') UI.show('armory');
   },
   inStage: () => (G.mode === 'play' || G.mode === 'paused') && G.layout && G.phase !== 'done',
@@ -335,6 +343,7 @@ async function boot(hot) {
   UI.show(hot && hot.screen === 'stages' ? 'stages' : 'title');
   music.style(G.set.music); music.play('calm');
   // Warm up the campaign played last, so its first stage starts at once.
+  setPhoto(TUNE.photoTex); loadTextures(G.idx);          // the backdrop's textures swap in as they arrive
   ensureSet(SETS[save.lastSet] ? save.lastSet : 'west').then(loadDeviceModels)
     .then(() => loadArea(areaOf(G.idx))).then((n) => { if (n && G.mode === 'title') showTitleScene(); });      // the menu backdrop gets its real props once they arrive
   lastNow = performance.now();
@@ -343,13 +352,13 @@ async function boot(hot) {
   // Offline play once the game has its own web address. Refused inside previews, which is fine.
   try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* no offline cache */ }
   // Once installed for offline play, quietly fetch the other campaign's models too, so both work with no signal.
-  setTimeout(() => { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) for (const k of SET_ORDER) warmSet(k); } catch (e) { /* not installed */ } }, 9000);
+  setTimeout(() => { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) { for (const k of SET_ORDER) warmSet(k); warmFiles(LEVELS.map((l, i) => `ui/stage-${i}.webp`).concat(SURFACE_FILES)); } } catch (e) { /* not installed */ } }, 9000);
   try { window.claude?.hot?.snapshot(() => ({ screen: G.mode === 'title' && UI.open === 'title' ? 'title' : 'stages' })); } catch (e) { /* not in a preview */ }
 
   // Hooks for automated play-tests.
   window.__rg = {
     G, P, E, W, FX, TUNE, input, save, UI, dev, Shop, startStage, playStage, ensureSet, mult, spawnEnemy, makeModel, damage, drawGun, loadArea, areaOf,
-    ensureStage: (i) => ensureSet(LEVELS[i].set || 'west').then(() => loadArea(areaOf(i))),
+    ensureStage: (i) => ensureSet(LEVELS[i].set || 'west').then(() => loadArea(areaOf(i))).then(() => loadTextures(i)), loadTextures,
     manual(on) { manual = on; lastNow = performance.now(); },
     step(dt, n) { for (let i = 0; i < (n || 1); i++) { if (G.mode === 'play') updatePlay(dt); else if (G.mode === 'title') titleCam(dt); } },
     draw() { if (G.mode === 'play') drawHud(0.016, mult()); renderWorld(); },
