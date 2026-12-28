@@ -1,0 +1,4 @@
+Rye and Saira Condensed are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
+Rye: Copyright (c) 2011 Sorkin Type Co, with Reserved Font Name "Rye".
+Saira Condensed: Copyright 2016 The Saira Project Authors, with Reserved Font Name "Saira".
+Font files from the Fontsource project.

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rivet Gulch</title>
+<meta name="claude:search" content="Rivet Gulch is an arcade rail shooter played in first person on a phone. You walk automatically through a wild west town, a mine and a canyon, aim with a joystick on the left and press a fire button on the right to shoot outlaw robots across six stages with two bosses. It is a 3D light-gun style game with a sunset western look, also called an on-rails shooter or shooting gallery.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rivet Gulch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Game view"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+
+<!-- In-game display and controls -->
+<div id="hud" hidden>
+  <div class="hud-tl">
+    <div id="hearts" aria-label="Health"></div>
+    <div id="weapon"><span id="wName">Six-Shooter</span><span id="ammo"></span></div>
+  </div>
+  <div class="hud-tc">
+    <div id="stageName">Main Street</div>
+    <div id="rail"><div id="railFill"></div><div id="railPips"></div></div>
+  </div>
+  <div class="hud-tr">
+    <div class="scorebox"><div id="score">$0</div><div id="mult">x1</div></div>
+    <button id="btnPause" class="iconbtn" aria-label="Pause"><span></span><span></span></button>
+  </div>
+  <div id="bossBar" hidden><div id="bossName">Boiler Bill</div><div class="bossTrack"><div id="bossFill"></div></div></div>
+  <div id="callout" aria-live="polite"></div>
+  <div id="hint"></div>
+  <div id="stick" aria-hidden="true"><div id="stickKnob"></div><span>AIM</span></div>
+  <button id="btnReload" class="padbtn" aria-label="Reload">RELOAD</button>
+  <button id="btnFire" class="padbtn" aria-label="Fire">FIRE</button>
+</div>
+
+<!-- Title -->
+<section id="title" class="screen show">
+  <div class="title-card">
+    <p class="eyebrow">Arcade rail shooter · 6 stages</p>
+    <h1 class="logo"><span>Rivet</span><span>Gulch</span></h1>
+    <p class="tagline">The tin gangs own the town. You have six shots and a long walk.</p>
+    <div class="menu">
+      <button id="btnPlay" class="btn primary">Play</button>
+      <button id="btnModels" class="btn">Models</button>
+      <button id="btnSettings" class="btn">Settings</button>
+    </div>
+    <p id="rotateHint" class="fine">Turn your phone sideways for a wider view.</p>
+  </div>
+</section>
+
+<!-- Stage select -->
+<section id="stages" class="screen">
+  <header class="bar">
+    <button id="btnBackTitle" class="btn small">Back</button>
+    <h2>Pick a bounty</h2>
+    <div id="totalStars" class="stars-total"></div>
+  </header>
+  <div id="posterRow" class="posters"></div>
+</section>
+
+<!-- Stage result -->
+<section id="result" class="screen">
+  <div class="poster result-card">
+    <p class="eyebrow" id="resStage">Stage 1 · Main Street</p>
+    <h2 id="resTitle">Bounty paid</h2>
+    <div id="resBounty" class="bounty">$0</div>
+    <p id="resBest" class="fine"></p>
+    <div id="resStars" class="starlist"></div>
+    <dl id="resStats" class="stats"></dl>
+    <div class="menu row">
+      <button id="btnNext" class="btn primary">Next stage</button>
+      <button id="btnAgain" class="btn">Play again</button>
+      <button id="btnStages" class="btn">Stages</button>
+    </div>
+  </div>
+</section>
+
+<!-- Pause and settings -->
+<section id="pause" class="sheet">
+  <div class="sheet-card">
+    <h2 id="pauseTitle">Paused</h2>
+    <div class="menu row" id="pauseButtons">
+      <button id="btnResume" class="btn primary">Resume</button>
+      <button id="btnRestart" class="btn">Restart stage</button>
+      <button id="btnQuit" class="btn">Stages</button>
+    </div>
+    <div class="settings">
+      <label class="set" for="setSens"><span>Aim speed</span><input id="setSens" type="range" min="0.5" max="1.8" step="0.05" value="1"></label>
+      <div class="set"><span>Aim assist</span>
+        <div class="seg" id="setAssist"><button data-v="0">Off</button><button data-v="1">Normal</button><button data-v="2">Strong</button></div>
+      </div>
+      <label class="set" for="setSound"><span>Sound effects</span><input id="setSound" type="checkbox" class="switch"></label>
+      <label class="set" for="setMusic"><span>Music</span><input id="setMusic" type="checkbox" class="switch"></label>
+      <label class="set" for="setLefty"><span>Swap sides (fire on the left)</span><input id="setLefty" type="checkbox" class="switch"></label>
+    </div>
+    <div class="menu row"><button id="btnPauseModels" class="btn small">Models</button><button id="btnSettingsClose" class="btn small">Done</button></div>
+  </div>
+</section>
+
+<!-- Model slots -->
+<section id="models" class="sheet">
+  <div class="sheet-card wide">
+    <header class="bar"><h2>Models</h2><button id="btnModelsClose" class="btn small">Done</button></header>
+    <p class="fine">Every robot, gun and prop is a slot. Load a GLB file to replace one on this device. Copy the prompt to make a new one in Tripo.</p>
+    <div id="modelList" class="modellist"></div>
+    <input id="fileGlb" type="file" accept=".glb,model/gltf-binary" hidden>
+  </div>
+</section>
+
+<div id="toast" role="status"></div>
+<div id="err" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
