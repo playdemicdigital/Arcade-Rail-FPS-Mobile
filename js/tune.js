@@ -78,6 +78,7 @@ export const SCHEMA = [
   { k: 'samples', tab: 'Audio', label: 'Recorded sounds and music', type: 'bool', def: true, help: 'Off plays the old synthesized sounds and tune instead.' },
   { k: 'volMaster', tab: 'Audio', label: 'Overall loudness', unit: 'x', min: 0.3, max: 2, step: 0.05, def: 1, help: 'Everything together, after the sound-effect and music switches.' },
   { k: 'volGuns', tab: 'Audio', label: 'Your guns', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
+  { k: 'gunJit', tab: 'Audio', label: 'Gunshot pitch variation', unit: '%', min: 0, max: 6, step: 0.5, def: 0, help: 'Each gun has one shot sound. Above 0, every shot is played very slightly higher or lower.' },
   { k: 'volFx', tab: 'Audio', label: 'Hits, explosions and enemy fire', unit: 'x', min: 0, max: 2, step: 0.05, def: 1 },
   { k: 'volVoice', tab: 'Audio', label: 'Voices', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.9, help: 'Enemy shouts, cries and boss roars, and your own grunt when hit.' },
   { k: 'volSteps', tab: 'Audio', label: 'Your footsteps', unit: 'x', min: 0, max: 2, step: 0.05, def: 0.7 },

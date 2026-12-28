@@ -149,8 +149,10 @@ The sound effects, footsteps, enemy voices, machine loops, place ambiences and m
 sound itself, levelled, faded out and saved as mono MP3 (ambience and music in stereo), then stored as base64 text so
 every host serves them. `audio/index.json` maps each file to its length in seconds.
 
-- A sound key such as `pistol` has numbered takes (`pistol_1`, `pistol_2`); one is picked at random, never the same
+- A sound key such as `hurt` has numbered takes (`hurt_1`, `hurt_2`); one is picked at random, never the same
   twice running, with a slight change of pitch. `SND` in `js/audio.js` sets each key's level, mixing bus and spacing.
+- Your own guns are the exception: each has one shot recording, played at the same pitch every time, so a gun always
+  sounds like itself. "Gunshot pitch variation" in the developer panel's Audio tab adds a little movement back.
 - Sounds with a position (enemy fire, voices, explosions, impacts) get quieter with distance and pan left or right.
 - `sfx.*` is one function per game event. It plays the recorded sound when its file is loaded and the old synthesized
   one when it is not, so the game is never silent while files arrive or if they are missing.

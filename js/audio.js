@@ -12,7 +12,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // ---------- recorded sounds ----------
 let INDEX = null, indexP = null;      // name -> seconds, for every file in audio/
-const COUNT = {};                     // 'pistol' -> 2 when pistol_1 and pistol_2 exist
+const TAKES = {};                     // 'hurt' -> [1, 2, 3] when hurt_1, hurt_2 and hurt_3 exist. Your guns have one take each.
 const BYTES = {}, BUF = {}, LOADING = {};
 const LAST = {}, PICK = {};
 const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };          // where the player is and which way is right
@@ -20,8 +20,8 @@ const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };          // where the player is 
 // gain, pitch wobble, shortest gap between plays (s), bus, distance at which a placed sound is at half strength (m)
 const D = (g, o) => Object.assign({ g, jit: 0.04, gap: 0, bus: 'fx', ref: 16 }, o);
 const SND = {
-  revolver: D(0.95, { bus: 'guns', jit: 0.03 }), scatter: D(1, { bus: 'guns', jit: 0.03 }), rattler: D(0.72, { bus: 'guns', jit: 0.05 }),
-  pistol: D(0.9, { bus: 'guns', jit: 0.03 }), shotgun: D(0.95, { bus: 'guns', jit: 0.03 }), smg: D(0.7, { bus: 'guns', jit: 0.05 }), pump: D(0.55, { bus: 'guns' }),
+  revolver: D(0.95, { bus: 'guns', shot: true }), scatter: D(1, { bus: 'guns', shot: true }), rattler: D(0.72, { bus: 'guns', shot: true }),
+  pistol: D(0.9, { bus: 'guns', shot: true }), shotgun: D(0.95, { bus: 'guns', shot: true }), smg: D(0.7, { bus: 'guns', shot: true }), pump: D(0.55, { bus: 'guns', jit: 0 }),
   reload_revolver: D(0.7, { bus: 'guns', jit: 0 }), reload_scatter: D(0.75, { bus: 'guns', jit: 0 }), reload_rattler: D(0.75, { bus: 'guns', jit: 0 }),
   reload_pistol: D(0.7, { bus: 'guns', jit: 0 }), reload_shotgun: D(0.75, { bus: 'guns', jit: 0 }), reload_smg: D(0.7, { bus: 'guns', jit: 0 }),
   empty: D(0.6, { bus: 'guns' }), swap: D(0.6, { bus: 'guns' }), shell: D(0.5, { gap: 0.16, jit: 0.1 }), shell_shot: D(0.5, { jit: 0.08 }),
@@ -50,11 +50,12 @@ const GROUP = {
 };
 const getIndex = () => indexP || (indexP = fetch('audio/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((ix) => {
   INDEX = ix;
-  for (const name of Object.keys(ix)) { const m = /^(.*)_(\d+)$/.exec(name); if (m && !/^(amb|loop|mus)_/.test(name)) COUNT[m[1]] = Math.max(COUNT[m[1]] || 0, +m[2]); }
+  for (const name of Object.keys(ix)) { const m = /^(.*)_(\d+)$/.exec(name); if (m && !/^(amb|loop|mus)_/.test(name)) (TAKES[m[1]] = TAKES[m[1]] || []).push(+m[2]); }
+  for (const k in TAKES) TAKES[k].sort((a, b) => a - b);
   return ix;
 }));
 // Every file behind a sound key: its variants, or the one file of a loop, an ambience or a music track.
-const filesOf = (key) => { if (!INDEX) return []; if (INDEX[key] != null) return [key]; const out = []; for (let i = 1; i <= (COUNT[key] || 0); i++) out.push(key + '_' + i); return out; };
+const filesOf = (key) => { if (!INDEX) return []; if (INDEX[key] != null) return [key]; return (TAKES[key] || []).map((i) => key + '_' + i); };
 const DEC = {};
 // Turn a fetched file into sound. Only possible once sound is allowed (after the first tap); until then the bytes wait.
 function decode(name) {
@@ -84,10 +85,12 @@ const ready = (name) => !!BUF[name];
 //   o.pos: where it comes from (quieter with distance, panned left or right)   o.gain, o.rate, o.when (s from now), o.pan
 function play(key, o) {
   if (!ctx || !TUNE.samples) return false;
-  const n = COUNT[key]; if (!n) return false;
-  let i = 1 + ((Math.random() * n) | 0);
-  if (n > 1 && i === PICK[key]) i = 1 + (i % n);                 // never the same take twice running
-  const buf = BUF[key + '_' + i] || BUF[key + '_' + PICK[key]] || BUF[key + '_1'];
+  const t = TAKES[key]; if (!t) return false;
+  const n = t.length;
+  let k = (Math.random() * n) | 0;
+  if (n > 1 && t[k] === PICK[key]) k = (k + 1) % n;              // never the same take twice running
+  const i = t[k];
+  const buf = BUF[key + '_' + i] || BUF[key + '_' + PICK[key]] || BUF[key + '_' + t[0]];
   if (!buf) return false;
   PICK[key] = i;
   const d = SND[key] || D(0.7), now = ctx.currentTime;
@@ -102,7 +105,7 @@ function play(key, o) {
   }
   if (gain < 0.004) return true;
   const src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buf; src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * d.jit);
+  src.buffer = buf; src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * (d.shot ? TUNE.gunJit / 100 : d.jit));
   g.gain.value = gain; src.connect(g);
   let out = g;
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
