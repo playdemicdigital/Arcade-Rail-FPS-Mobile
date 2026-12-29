@@ -93,12 +93,13 @@ const turnPitch = () => (W.portrait ? PITCH_P : PITCH_L) * TUNE.viewTurn;
 
 // lookS: how far along the rail to look; pace: 0 standing .. 1 jogging; aiming: the aim stick is held.
 export function updateCamera(dt, lookS, lookY, pace, aiming) {
-  const cam = W.camera, L = G.layout, fly = !!(L && L.heli), eyeY = (L && L.eyeY) || CFG.eye;
+  // G.cut: the boarding scene has the helicopter rising from its pad, so it sets the height, the look-down and how much it drifts.
+  const cam = W.camera, L = G.layout, fly = !!(L && L.heli), cut = fly ? G.cut : null, eyeY = cut ? cut.eye : (L && L.eyeY) || CFG.eye;
   P.speed = damp(P.speed, pace, fly ? 2.2 : 5, dt);
   P.bob += dt * P.speed * 9.6;
   _e.copy(cam.position);
   if (fly) {            // a helicopter never hangs quite still: it drifts a little on the spot
-    const t = (P.flyT += dt), k = TUNE.heliSway;
+    const t = (P.flyT += dt), k = TUNE.heliSway * (cut ? cut.sway : 1);
     W.at(G.railS, (Math.sin(t * 0.53) * 0.34 + Math.sin(t * 1.31) * 0.11) * k, eyeY + (Math.sin(t * 0.71) * 0.2 + Math.sin(t * 1.9) * 0.05) * k, cam.position);
   } else W.at(G.railS, 0, eyeY + Math.sin(P.bob * 2) * 0.045 * P.speed * TUNE.headBob, cam.position);
   if (dt > 0) { P.vel.copy(cam.position).sub(_e).divideScalar(dt); P.vel.y = 0; if (P.vel.lengthSq() > 144) P.vel.set(0, 0, 0); }      // how fast the player is moving, for smoke
@@ -122,7 +123,7 @@ export function updateCamera(dt, lookS, lookY, pace, aiming) {
   // On foot the view is level and looks up at a flying boss. From the helicopter it looks down on the roofs, nose dipping as it moves off.
   const buzz = fly ? 0.0011 * TUNE.heliSway : 0;
   cam.rotation.set(
-    (fly ? -TUNE.heliPitch * RAD - P.speed * 0.025 : -0.035 + Math.atan2(lookY - 1.45, 14)) + P.viewPitch + P.kick * 0.012 * TUNE.recoil + (Math.random() - 0.5) * (sh * 0.035 + buzz),
+    (fly ? -(cut ? cut.pitch : TUNE.heliPitch * RAD) - P.speed * 0.025 : -0.035 + Math.atan2(lookY - 1.45, 14)) + P.viewPitch + P.kick * 0.012 * TUNE.recoil + (Math.random() - 0.5) * (sh * 0.035 + buzz),
     P.yaw + P.viewYaw + (Math.random() - 0.5) * (sh * 0.035 + buzz),
     (fly ? Math.sin(P.flyT * 0.62) * 0.012 * TUNE.heliSway + P.bank : Math.sin(P.bob) * 0.006 * P.speed * TUNE.headBob) + (Math.random() - 0.5) * sh * 0.02,
   );

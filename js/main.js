@@ -16,6 +16,7 @@ import { save, loadSave, writeSave, glbAll } from './store.js';
 import { Audio, sfx, music } from './audio.js';
 import { loadSet, loadArea, setCustom, customInfo, makeModel, SLOT, warmSet, warmFiles } from './models.js';
 import { clamp, lerp, money, rand } from './util.js';
+import { initCutscene, beginBoarding, updateBoarding, endBoarding } from './cutscene.js';
 
 const $ = (id) => document.getElementById(id);
 const CODE = { g: 'grunt', d: 'drone', s: 'sniper', r: 'roller', h: 'heavy' };
@@ -77,7 +78,8 @@ function useMedkit() {
 }
 
 // ---------- stage flow ----------
-function startStage(idx) {
+// fresh: come from the mission list, not a restart. Only then does the helicopter mission open with its boarding scene.
+function startStage(idx, fresh) {
   G.idx = idx; G.def = LEVELS[idx]; G.set = setOf(idx);
   save.lastSet = G.def.set || 'west';
   resetEntities(); FX.reset();
@@ -96,11 +98,23 @@ function startStage(idx) {
   document.body.classList.toggle('modern', G.def.set === 'modern');
   setupHud(G.def, G.layout, idx);
   UI.show(null); UI.sheetClose(); showHud(true);
-  G.mode = 'play'; setPhase('intro'); devHeld = false;
+  G.mode = 'play'; setPhase('intro'); devHeld = false; G.cut = null;
   resetInput(); input.enabled = true;
+  music.style(G.set.music); Audio.ambience(placeOf(G.def)); G.stepD = 0;
+  if (fresh && beginBoarding()) { setPhase('board'); showHud(false); input.enabled = false; music.play('calm'); return; }
+  endBoarding();          // a restart in the middle of the scene
   callout(G.def.name, 2.0, `Mission ${String(stageNo(idx) + 1).padStart(2, '0')}`);
-  music.style(G.set.music); music.play('ride'); Audio.ambience(placeOf(G.def)); G.stepD = 0;
+  music.play('ride');
   if (stageNo(idx) === 0) hint(input.touched || 'ontouchstart' in window ? 'Left thumb aims · right thumb fires' : 'Move the mouse to aim · click to fire', 6);
+}
+
+// The boarding scene has run out or been skipped: hand over to the mission.
+function boarded() {
+  endBoarding();
+  showHud(true); resetInput(); input.enabled = true;
+  callout(G.def.name, 2.0, `Mission ${String(stageNo(G.idx) + 1).padStart(2, '0')}`);
+  hint('You are the door gunner · fire down on the rooftops', 4.5);
+  music.play('ride'); setPhase('walk');
 }
 
 // What the player's boots land on in each kind of place.
@@ -123,7 +137,7 @@ async function playStage(idx) {
     if (shown) toast('Ready.', 0.6);
   } catch (e) { console.warn(e); }
   starting = false;
-  startStage(idx);
+  startStage(idx, true);
 }
 // The photo textures for a stage's kind of place. A picture that fails leaves the drawn stand-in.
 function loadTextures(idx) {
@@ -198,6 +212,13 @@ function updatePlay(dt) {
   let pace = 0, lookS = G.railS + 8;
   const live = G.phase === 'walk' || G.phase === 'fight' || G.phase === 'clear';
   G.t += dt; G.phaseT += dt;
+  if (G.phase === 'board') {
+    const done = updateBoarding(dt), c = G.cut;
+    if (!done && (c.step === 'dark' || c.step === 'lift')) { updateCamera(dt, G.railS + 8, lookY, c.pace, false); updateAim(dt, input); updateWeapon(dt, input, false); }
+    updateEntities(dt); FX.update(dt);
+    if (done) boarded();
+    return;
+  }
   if (G.phase === 'intro') {
     if (G.phaseT > 1.5) setPhase('walk');
   } else if (G.phase === 'walk') {
@@ -249,6 +270,7 @@ function updatePlay(dt) {
 
 // ---------- title backdrop ----------
 function showTitleScene() {
+  endBoarding();          // left for the menus in the middle of the boarding scene
   const set = SETS[save.lastSet] ? save.lastSet : 'west';
   const mine = LEVELS.map((l, i) => i).filter((i) => (LEVELS[i].set || 'west') === set);
   G.idx = mine[Math.min(save.unl[set] || 1, mine.length) - 1]; G.def = LEVELS[G.idx]; G.set = setOf(G.idx);
@@ -276,8 +298,8 @@ function pause() {
 }
 function resume() {
   if (G.mode !== 'paused' || devHeld) return;
-  UI.sheetClose(); G.mode = 'play'; input.enabled = true; resetInput();
-  music.play(E.boss ? 'boss' : 'ride');
+  UI.sheetClose(); G.mode = 'play'; input.enabled = G.phase !== 'board'; resetInput();
+  music.play(G.phase === 'board' ? 'calm' : E.boss ? 'boss' : 'ride');
 }
 
 // ---------- developer panel ----------
@@ -321,7 +343,7 @@ function frame(now) {
   lastNow = now;
   G.fps = G.fps ? G.fps + (1 / real - G.fps) * 0.05 : 1 / real;
   if (input.pause) { input.pause = false; if (G.mode === 'play') pause(); else if (G.mode === 'paused' && UI.sheet === 'pause') resume(); }
-  if (G.mode === 'play') { updatePlay(dt); if (G.mode === 'play') drawHud(dt, mult()); }
+  if (G.mode === 'play') { updatePlay(dt); if (G.mode === 'play' && G.phase !== 'board') drawHud(dt, mult()); }
   else if (G.mode === 'title') titleCam(real);
   else if (G.mode === 'result') FX.update(dt);
   renderWorld();
@@ -349,6 +371,7 @@ async function boot(hot) {
   try { initWorld($('gl')); } catch (e) { showError('This device could not start 3D graphics (WebGL). Close other apps or tabs and open the game again.'); return; }
   pr = W.renderer.getPixelRatio();
   FX.init(); initPlayer(); initHud(); initUI(); initDev(dev);
+  initCutscene();
   initInput({ stick: $('stick'), knob: $('stickKnob'), fire: $('btnFire'), reload: $('btnReload'), swap: $('btnSwap'), med: $('btnMed') });
   document.documentElement.style.setProperty('--pad', TUNE.padAlpha);
 
@@ -390,7 +413,7 @@ async function boot(hot) {
     ensureStage: (i) => ensureSet(LEVELS[i].set || 'west').then(() => loadArea(areaOf(i))).then(() => loadTextures(i)), loadTextures,
     manual(on) { manual = on; lastNow = performance.now(); },
     step(dt, n) { for (let i = 0; i < (n || 1); i++) { if (G.mode === 'play') updatePlay(dt); else if (G.mode === 'title') titleCam(dt); } },
-    draw() { if (G.mode === 'play') drawHud(0.016, mult()); renderWorld(); },
+    draw() { if (G.mode === 'play' && G.phase !== 'board') drawHud(0.016, mult()); renderWorld(); },
   };
 }
 

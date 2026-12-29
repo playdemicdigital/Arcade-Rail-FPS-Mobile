@@ -86,6 +86,20 @@ them. It uses the same rail, waves, cover and enemies as the missions on foot, w
 - The rooftop props are Tripo models with `areas: ['roof']`; the roof surfaces `tex/roof1.webp` and `roof2.webp` and
   the mission picture are from Higgsfield.
 
+### The boarding scene
+
+Started from the mission list, Skyline opens with a short scene (`js/cutscene.js`): you cross the rooftop pad to the
+waiting helicopter, climb in at its open door, the picture dips to black, and the helicopter lifts off and flies to the
+start line, where the mission takes over. It is about six and a half seconds, a tap skips it, and a restart leaves it
+out. "Helicopter: boarding scene" on the developer panel's Camera tab switches it off.
+
+- The helicopter is one Tripo model. `tools/split_heli.py` cuts it into `p_helibody` and `p_helirotor` so the game can
+  turn the rotor, and prints where the hub sits; that and the door's place are `HELI` in `js/config.js`.
+- `parkHeli` in `js/world.js` stands it on the pad. It is hidden except during the scene.
+- Once aboard, the scene drives the ordinary flying camera through `G.cut` (height, look-down and drift), so the
+  hand-over to the mission has no jump.
+- If the helicopter's model has not loaded, the scene is skipped and the mission starts in the air as before.
+
 A stage added to a campaign later opens for anyone who had already beaten every stage before it (`loadSave` in
 `js/store.js`).
 

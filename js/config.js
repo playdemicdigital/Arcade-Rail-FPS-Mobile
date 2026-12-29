@@ -418,4 +418,14 @@ export const SLOTS = [
     prompt: `An old city rooftop water tower: a round wooden barrel tank made of vertical cedar staves bound with steel hoops, with a low conical roof, raised high on a braced frame of four steel legs, weathered grey-brown wood. ${STYLE_R}` },
   { id: 'p_mast', set: 'modern', kind: 'scene', label: 'Antenna mast', role: 'Rooftop skyline', areas: ['roof'],
     prompt: `A rooftop telecom antenna mast: a short lattice steel tower on a concrete base carrying two round white microwave dishes, three long white panel antennas and bundled black cables, a small red warning lamp on top. ${STYLE_R}` },
+  // Your own helicopter, seen in the boarding scene. One Tripo model, cut into body and main rotor by tools/split_heli.py so the rotor can turn.
+  { id: 'p_helibody', set: 'modern', kind: 'scene', long: false, label: 'Your helicopter', role: 'Boarding scene', areas: ['roof'],
+    prompt: `A twin-engine utility transport helicopter parked on its two landing skids, painted matte dark navy grey, the large sliding doors on both sides of the cabin wide open showing an empty cabin with bench seats, glazed cockpit nose, long tail boom with a small tail rotor. No markings, no numbers, no text, no weapons. ${STYLE_R}` },
+  { id: 'p_helirotor', set: 'modern', kind: 'scene', long: false, label: 'Its main rotor', role: 'Boarding scene', areas: ['roof'],
+    prompt: 'Not generated on its own: the four blades and hub cap cut from the helicopter model by tools/split_heli.py.' },
 ];
+
+// The helicopter in the boarding scene. len: its length in metres. pad: where on the flight line the pad is (behind the start).
+// hub: where the rotor sits, as fractions of the body's length from the middle of its footprint (printed by tools/split_heli.py).
+// door: the middle of the cabin door along the body, the same way. Its nose is along the model's +X.
+export const HELI = { len: 10.5, pad: -14, hub: [0.1002, 0.3799, -0.0201], door: 0.06, floor: 0.085 };

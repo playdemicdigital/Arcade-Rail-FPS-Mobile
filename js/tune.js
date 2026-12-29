@@ -32,6 +32,7 @@ export const SCHEMA = [
   { k: 'heliSpeed', tab: 'Camera', label: 'Helicopter: flying speed', unit: 'x', min: 0.6, max: 3, step: 0.05, def: 1.5, help: 'Times the walking speed.' },
   { k: 'heliSway', tab: 'Camera', label: 'Helicopter: drift and bank', unit: 'x', min: 0, max: 2.5, step: 0.05, def: 1 },
   { k: 'heliFrame', tab: 'Camera', label: 'Helicopter: door frame round the view', type: 'bool', def: true },
+  { k: 'heliIntro', tab: 'Camera', label: 'Helicopter: boarding scene before the mission', type: 'bool', def: true, help: 'You walk to the helicopter and climb in. A tap skips it; a restart leaves it out.' },
 
   { k: 'torchOn', tab: 'Light', label: 'Flashlight in dark stages', type: 'bool', def: true, help: 'The mine, the canyon at night, the city at night, the garage, the subway and the container yard.' },
   { k: 'torchAll', tab: 'Light', label: 'Flashlight in every stage', type: 'bool', def: false },

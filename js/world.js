@@ -1,7 +1,7 @@
 // Renderer, the rail the player walks along, and the scenery for each stage.
 import * as THREE from '../vendor/three.module.min.js';
 import { Batch, TEX, makeTextures, surface, releaseSurfaces, photoOn } from './build.js';
-import { THEMES, CFG } from './config.js';
+import { THEMES, CFG, HELI } from './config.js';
 import { TUNE } from './tune.js';
 import { rng, clamp, lerp, smooth, pick } from './util.js';
 import { sceneParts, releaseScene } from './models.js';
@@ -269,7 +269,7 @@ function flushProps(g) {
     }
     tris += T.tris * list.length; copies += list.length;
   }
-  releaseScene(new Set(Object.keys(INST)));          // props this stage does not use give their graphics memory back
+  releaseScene(new Set([...Object.keys(INST), ...(W.heli ? ['p_helibody', 'p_helirotor'] : [])]));          // props this stage does not use give their graphics memory back
   W.propStats = { tris, copies, kinds: Object.keys(INST).length };
 }
 const WOOD = ['#9a6a40', '#86582f', '#a97a4c', '#7a5230'];
@@ -854,9 +854,10 @@ function genHeli(L, R, th, glows) {
     tower(sc, 0, len, HALF * 2, 0);
     const st = stops[i - 1];
     // Plant only along the two long edges, clear of where enemies stand and perch.
-    clutter(len, HALF * 2, 5 + ((R() * 3) | 0), (x, z) => Math.abs(z) > 12.4 || (i === 0 && Math.abs(z) > 6) || (st === last && x > 8));
-    if (i === 0) {            // the pad you lifted off from
-      const px = len / 2 - 9;
+    // The first roof also keeps the pad and the way across to it clear.
+    clutter(len, HALF * 2, 5 + ((R() * 3) | 0), (x, z) => Math.abs(z) > 12.4 || (i === 0 && Math.abs(z) > 6 && x + sc > HELI.pad + 12) || (st === last && x > 8));
+    if (i === 0) {            // the pad your helicopter stands on in the boarding scene
+      const px = HELI.pad - sc;
       for (const k of [-1, 1]) B.g.add('box', 7, 0.02, 0.22, px, 0.02, k * 3.5, '#d8b84a', { shade: 0.55 }).add('box', 0.22, 0.02, 7, px + k * 3.5, 0.02, 0, '#d8b84a', { shade: 0.55 });
       B.g.add('box', 0.3, 0.02, 3.2, px - 1.1, 0.02, 0, '#e8e6dc', { shade: 0.5 }).add('box', 0.3, 0.02, 3.2, px + 1.1, 0.02, 0, '#e8e6dc', { shade: 0.5 }).add('box', 2.2, 0.02, 0.3, px, 0.02, 0, '#e8e6dc', { shade: 0.5 });
     }
@@ -897,6 +898,31 @@ function genHeli(L, R, th, glows) {
       carParts(R, pick(CARS, R));
     }
   }
+}
+
+// Your own helicopter, standing on the pad for the boarding scene. It is one of a kind, so it is not instanced: it is hidden once you
+// are aboard, and its rotor turns. Left out when its model has not loaded; the scene is then skipped.
+function parkHeli(g) {
+  W.heli = null;
+  const body = sceneParts('p_helibody'), rotor = sceneParts('p_helirotor');
+  if (!body || !rotor) return;
+  const k = HELI.len / body.size.x, at = W.at(HELI.pad, 0, 0, _a), fwd = W.at(HELI.pad + 1, 0, 0, _b).sub(at).setY(0).normalize();
+  const h = new THREE.Group(), spin = new THREE.Group();
+  h.position.set(at.x, 0.03, at.z); h.rotation.y = Math.atan2(-fwd.z, fwd.x);          // the model's nose is along its +X
+  const add = (to, T) => { for (const p of T.parts) { const m = new THREE.Mesh(p.geometry, p.material); m.scale.setScalar(k); m.userData.shared = true; to.add(m); } };
+  add(h, body); add(spin, rotor);
+  spin.position.set(HELI.hub[0] * HELI.len, HELI.hub[1] * HELI.len, HELI.hub[2] * HELI.len);
+  // Turning blades smear into a disc.
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(rotor.size.x * k * 0.5, 40), new THREE.MeshBasicMaterial({ color: 0x9aa3b0, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+  disc.rotation.x = -H; disc.position.y = rotor.size.y * k * 0.55; spin.add(disc);
+  h.add(spin);
+  // Lights: a red beacon on the fin that blinks, and red and green at the sides.
+  const lamp = (x, y, z, col, size) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); sp.position.set(x * HELI.len, y * HELI.len, z * HELI.len); sp.scale.setScalar(size); h.add(sp); return sp; };
+  const beacon = lamp(-0.47, 0.45, 0.06, 0xff3a2a, 1.5);
+  lamp(0.4, 0.15, 0.085, 0x3aff7a, 0.4); lamp(0.4, 0.15, -0.085, 0xff4030, 0.4);          // on the nose, clear of the doors
+  h.visible = false;
+  g.add(h);
+  W.heli = { g: h, spin, beacon, disc };
 }
 
 // ---------- sky ----------
@@ -990,6 +1016,7 @@ export function buildLevel(def) {
   // eyeY: how high the player's eyes are. On foot that is head height; in the helicopter mission it is the flying height over the roofs.
   const L = (W.layout = { end: lastS + CFG.tail, stops: [], wallHalf: () => 8.6, kind: th.kind, heli, eyeY: heli ? TUNE.heliAlt : CFG.eye });
   W.groundY = heli ? -th.drop : 0;
+  W.heli = null;
   B = { w: new Batch(), p: new Batch(), g: new Batch(), s: new Batch(), b: new Batch(), x: {} };
   const modern = th.kind === 'port' || th.kind === 'city' || th.kind === 'indoor' || heli;
   INST = modern && TUNE.propModels ? {} : null; RV = rng(def.seed * 131 + 7); GHOST = 0; W.propStats = null;
@@ -1086,7 +1113,7 @@ export function buildLevel(def) {
   else if (th.kind === 'canyon') genCanyon(L, R, th, glows);
   else if (th.kind === 'port') genPort(L, R, th, glows);
   else if (th.kind === 'city') genCity(L, R, th, glows);
-  else if (heli) genHeli(L, R, th, glows);
+  else if (heli) { genHeli(L, R, th, glows); parkHeli(g); }
 
   // Every hiding place must be in plain view from where the player stands, or a robot there could shoot
   // without ever being shot. Drop the ones another prop hides, and top up with spots in the open.

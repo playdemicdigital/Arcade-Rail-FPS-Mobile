@@ -350,7 +350,7 @@ function machines() {
     const near = 1 / (1 + e.pos.distanceTo(G.eye) / (e.def.boss ? 34 : 13));
     _mach[key] = Math.min(1, Math.max(_mach[key] || 0, near) + (_mach[key] ? 0.08 : 0));
   }
-  if (G.layout && G.layout.heli) _mach.loop_heli = Math.max(_mach.loop_heli || 0, 0.46);       // your own rotor
+  if (G.layout && G.layout.heli) _mach.loop_heli = Math.max(_mach.loop_heli || 0, G.cut ? G.cut.vol : 0.46);       // your own rotor; in the boarding scene it grows as you near it
   Audio.machines(_mach);
 }
 

@@ -495,3 +495,15 @@ body.lefty #btnSwap { right: auto; left: calc(148px + var(--sl)); }
 .medrow .medcash b { color: var(--gold); font-variant-numeric: tabular-nums; }
 .medrow .btn.cant { opacity: 0.55; }
 #vignette.heal { opacity: 0.85; transition: none; background: radial-gradient(ellipse at center, transparent 50%, rgba(57, 197, 176, 0.6) 100%); }
+
+/* ---------- the boarding scene before the helicopter mission ---------- */
+#cine { position: fixed; inset: 0; z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; }
+#cine[hidden] { display: none; }
+#cineFade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.cbar { position: absolute; left: 0; right: 0; height: min(11vh, 54px); background: #000; animation: cbar 0.45s ease-out both; }
+.cbar.top { top: 0; transform-origin: top; }
+.cbar.bot { bottom: 0; transform-origin: bottom; }
+@keyframes cbar { from { transform: scaleY(0); } }
+#cineLine { position: absolute; left: calc(22px + var(--sl)); bottom: calc(min(11vh, 54px) + 12px); margin: 0; font-family: var(--display); font-size: 22px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9); }
+#cineLine small { display: block; margin-bottom: 2px; font-family: var(--body); font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--accent); }
+#cineSkip { position: absolute; right: calc(20px + var(--sr)); bottom: calc(min(11vh, 54px) / 2 - 8px); font-size: 12px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255, 255, 255, 0.75); }
